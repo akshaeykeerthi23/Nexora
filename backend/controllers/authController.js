@@ -6,6 +6,7 @@ import User from '../models/User.js';
 import UserSettings from '../models/UserSettings.js';
 import { encryptToken } from '../utils/encryption.js';
 import { logger } from '../utils/logger.js';
+import { syncOwnerSnapshotInMemory } from '../services/schedulerStore.js';
 
 /**
  * Resolves the safe frontend base URL for redirects after OAuth.
@@ -240,6 +241,7 @@ export async function handleGoogleCallback(req, res) {
     }
 
     req.session.oauthSessionUser = sessionUserObj;
+    syncOwnerSnapshotInMemory(sessionUserObj);
     delete req.session.oauthState;
     delete req.session.returnOrigin;
 

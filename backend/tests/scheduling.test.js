@@ -512,3 +512,100 @@ test('Standalone/session fallback scheduler supports full CRUD, isolation, and d
     else process.env.GOOGLE_CLIENT_SECRET = prevSecret;
   }
 });
+
+test('Ambiguous 12-hour times without AM/PM resolve to same-day PM when AM already passed', () => {
+  // 18:50 IST == 13:20 UTC
+  const eveningIst = new Date('2026-11-28T13:20:00.000Z');
+
+  const bare = parseNaturalScheduleText('6:52', { timezone: 'Asia/Kolkata', referenceDate: eveningIst });
+  assert.equal(bare.success, true);
+  assert.equal(bare.scheduledAtIso, '2026-11-28T13:22:00.000Z');
+
+  const atForm = parseNaturalScheduleText('at 6:52', { timezone: 'Asia/Kolkata', referenceDate: eveningIst });
+  assert.equal(atForm.success, true);
+  assert.equal(atForm.scheduledAtIso, '2026-11-28T13:22:00.000Z');
+
+  const todayForm = parseNaturalScheduleText('today at 6:52', { timezone: 'Asia/Kolkata', referenceDate: eveningIst });
+  assert.equal(todayForm.success, true);
+  assert.equal(todayForm.scheduledAtIso, '2026-11-28T13:22:00.000Z');
+
+  // Explicit leading-zero 24h morning notation stays 06:52 AM next day
+  const morning24 = parseNaturalScheduleText('06:52', { timezone: 'Asia/Kolkata', referenceDate: eveningIst });
+  assert.equal(morning24.success, true);
+  assert.equal(morning24.scheduledAtIso, '2026-11-29T01:22:00.000Z');
+
+  // After 6:52 PM passed (19:00 IST == 13:30 UTC), "6:52" rolls to next morning
+  const laterIst = new Date('2026-11-28T13:30:00.000Z');
+  const nextMorning = parseNaturalScheduleText('6:52', { timezone: 'Asia/Kolkata', referenceDate: laterIst });
+  assert.equal(nextMorning.success, true);
+  assert.equal(nextMorning.scheduledAtIso, '2026-11-29T01:22:00.000Z');
+});
+
+test('Session queue syncs fresh user OAuth credentials onto pending scheduled items', async () => {
+  clearMemoryQueueForTests();
+  const prevKey = process.env.TOKEN_ENCRYPTION_KEY;
+  const prevClientId = process.env.GOOGLE_CLIENT_ID;
+  const prevSecret = process.env.GOOGLE_CLIENT_SECRET;
+  process.env.TOKEN_ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+  process.env.GOOGLE_CLIENT_ID = 'test-client.apps.googleusercontent.com';
+  process.env.GOOGLE_CLIENT_SECRET = 'test-secret';
+
+  const origSendMessage = GmailService.sendMessage;
+  let usedRefreshToken = null;
+  GmailService.sendMessage = async (auth) => {
+    usedRefreshToken = auth?.credentials?.refresh_token || null;
+    return { id: 'refreshed-session-1' };
+  };
+
+  try {
+    // Simulate earlier empty 15s timer tick before any scheduled mail exists
+    const emptyTick = await processDueScheduledEmails({ workerId: 'boot-tick' });
+    assert.equal(emptyTick.processed, 0);
+
+    const staleUser = {
+      googleId: 'g-refresh',
+      email: 'refresh@gmail.com',
+      isConnected: true,
+      encryptedAccessToken: encryptToken('old-access')
+    };
+    const createRes = createMockRes();
+    await createScheduledEmail(
+      {
+        user: staleUser,
+        body: {
+          recipient: 'friend@example.com',
+          subject: 'Refresh Check',
+          body: '<p>Hi</p>',
+          scheduledAt: new Date(Date.now() + 150).toISOString(),
+          timezone: 'UTC'
+        }
+      },
+      createRes,
+      () => {}
+    );
+    assert.equal(createRes.statusCode, 201);
+
+    await new Promise((r) => setTimeout(r, 200));
+
+    const freshUser = {
+      googleId: 'g-refresh',
+      email: 'refresh@gmail.com',
+      isConnected: true,
+      encryptedRefreshToken: encryptToken('fresh-refresh-token'),
+      encryptedAccessToken: encryptToken('fresh-access-token')
+    };
+
+    const summary = await processDueScheduledEmails({ user: freshUser });
+    assert.equal(summary.sent, 1);
+    assert.equal(usedRefreshToken, 'fresh-refresh-token');
+  } finally {
+    clearMemoryQueueForTests();
+    GmailService.sendMessage = origSendMessage;
+    if (prevKey === undefined) delete process.env.TOKEN_ENCRYPTION_KEY;
+    else process.env.TOKEN_ENCRYPTION_KEY = prevKey;
+    if (prevClientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+    else process.env.GOOGLE_CLIENT_ID = prevClientId;
+    if (prevSecret === undefined) delete process.env.GOOGLE_CLIENT_SECRET;
+    else process.env.GOOGLE_CLIENT_SECRET = prevSecret;
+  }
+});

@@ -219,9 +219,28 @@ export default function AISchedulePanel({ initialDraft = {}, onScheduled, onCanc
     ? COMMON_TIMEZONES
     : [detectedTz, ...COMMON_TIMEZONES];
 
-  const previewDateSummary = parsedPreview
-    ? `${parsedPreview.dateLabel} at ${parsedPreview.timeLabel}`
-    : `${localDate} ${localTime}`;
+  const liveScheduleSummary = (() => {
+    if (parsedPreview) {
+      return `${parsedPreview.dateLabel} at ${parsedPreview.timeLabel}`;
+    }
+    if (localDate && localTime) {
+      const dp = localDate.split('-').map(Number);
+      const tp = localTime.split(':').map(Number);
+      if (dp.length === 3 && tp.length >= 2) {
+        const dt = zonedWallClockToUtc(
+          { year: dp[0], month: dp[1], day: dp[2], hour: tp[0], minute: tp[1] },
+          timezone
+        );
+        if (!Number.isNaN(dt.getTime())) {
+          const fmt = formatScheduledDateTime(dt, timezone);
+          return `${fmt.dateLabel} at ${fmt.timeLabel}`;
+        }
+      }
+    }
+    return '';
+  })();
+
+  const previewDateSummary = liveScheduleSummary || `${localDate} ${localTime}`;
 
   return (
     <div className="p-3.5 rounded-xl bg-white dark:bg-nexora-dark-surface border border-nexora-border dark:border-nexora-border-dark shadow-nexora-xs space-y-3">
@@ -347,6 +366,12 @@ export default function AISchedulePanel({ initialDraft = {}, onScheduled, onCanc
               ))}
             </select>
           </div>
+
+          {liveScheduleSummary && !parseError && (
+            <div className="px-2.5 py-1.5 rounded-lg bg-indigo-50/70 dark:bg-indigo-500/10 text-[11px] text-nexora-electric dark:text-indigo-300 font-medium">
+              {liveScheduleSummary} ({timezone})
+            </div>
+          )}
 
           {parseError && (
             <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/20 text-xs text-red-600 dark:text-red-300 flex items-center gap-1.5">

@@ -59,7 +59,7 @@ export function isRetryableGmailError(err) {
 /**
  * Sends a scheduled email document using the owning user's stored Gmail OAuth credentials.
  */
-export async function deliverScheduledEmail(scheduledDoc) {
+export async function deliverScheduledEmail(scheduledDoc, callerUser = null) {
   if (!scheduledDoc || !scheduledDoc.userId) {
     const err = new Error('Scheduled email record is missing owner userId.');
     err.status = 400;
@@ -77,6 +77,18 @@ export async function deliverScheduledEmail(scheduledDoc) {
   }
 
   let user = scheduledDoc._authUserSnapshot || null;
+  if (callerUser?.isConnected && (callerUser.encryptedAccessToken || callerUser.encryptedRefreshToken)) {
+    user = {
+      ...(user || {}),
+      email: callerUser.email || user?.email,
+      isConnected: true,
+      encryptedRefreshToken:
+        callerUser.encryptedRefreshToken || user?.encryptedRefreshToken || null,
+      encryptedAccessToken:
+        callerUser.encryptedAccessToken || user?.encryptedAccessToken || null,
+      tokenExpiry: callerUser.tokenExpiry || user?.tokenExpiry || null
+    };
+  }
   if (!user && scheduledDoc.userId) {
     user = await User.findById(scheduledDoc.userId);
   }

@@ -59,9 +59,36 @@ function serializeMemoryDoc(doc) {
   };
 }
 
+export function syncOwnerSnapshotInMemory(user) {
+  const owner = getOwnerIdentity(user);
+  if (!owner || owner.mode !== 'session' || !user?.isConnected) return 0;
+
+  let updated = 0;
+  for (const doc of memoryQueue.values()) {
+    if (doc.ownerKey !== owner.ownerKey) continue;
+    if (doc.status === 'Sent' || doc.status === 'Cancelled') continue;
+
+    doc._authUserSnapshot = {
+      email: user.email || doc._authUserSnapshot?.email,
+      isConnected: true,
+      encryptedRefreshToken:
+        user.encryptedRefreshToken || doc._authUserSnapshot?.encryptedRefreshToken || null,
+      encryptedAccessToken:
+        user.encryptedAccessToken || doc._authUserSnapshot?.encryptedAccessToken || null,
+      tokenExpiry: user.tokenExpiry || doc._authUserSnapshot?.tokenExpiry || null
+    };
+    updated += 1;
+  }
+  return updated;
+}
+
 export async function listScheduledForUser(user, statusFilter = '') {
   const owner = getOwnerIdentity(user);
   if (!owner) return { items: [], summary: emptySummary(), storageMode: 'session' };
+
+  if (owner.mode === 'session') {
+    syncOwnerSnapshotInMemory(user);
+  }
 
   if (owner.mode === 'database') {
     const filter = { userId: owner.userId };

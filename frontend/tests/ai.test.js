@@ -293,3 +293,26 @@ test('WebLLM runtime failure recovers seamlessly via offline template fallback',
   assert.ok(res.subject.length > 0);
   assert.match(res.body, /Sam/);
 });
+
+test('Frontend parser resolves ambiguous 6:52 without AM/PM at 6:50 PM to same-day 6:52 PM', () => {
+  const eveningIst = new Date('2026-11-28T13:20:00.000Z');
+
+  for (const phrase of ['6:52', 'at 6:52', 'today at 6:52']) {
+    const parsed = parseNaturalScheduleText(phrase, {
+      timezone: 'Asia/Kolkata',
+      referenceDate: eveningIst
+    });
+    assert.equal(parsed.success, true);
+    assert.equal(parsed.localDateInput, '2026-11-28');
+    assert.equal(parsed.localTimeInput, '18:52');
+    assert.equal(parsed.scheduledAtIso, '2026-11-28T13:22:00.000Z');
+  }
+
+  const morning24 = parseNaturalScheduleText('06:52', {
+    timezone: 'Asia/Kolkata',
+    referenceDate: eveningIst
+  });
+  assert.equal(morning24.success, true);
+  assert.equal(morning24.localDateInput, '2026-11-29');
+  assert.equal(morning24.localTimeInput, '06:52');
+});

@@ -263,6 +263,51 @@ export function EmailProvider({ children }) {
     }
   }, [isAuthenticated, currentFolder, searchQuery, loadEmails, fetchCounts, refreshScheduledCount]);
 
+  // Active due-mail poller while scheduled items are pending so standalone/session mode delivers promptly
+  useEffect(() => {
+    if (!isAuthenticated || scheduledCount <= 0) return undefined;
+
+    let cancelled = false;
+    const pollDue = async () => {
+      try {
+        const res = await schedulingService.processMineNow();
+        if (cancelled) return;
+        const sent = res?.summary?.sent || 0;
+        const failed = res?.summary?.failed || 0;
+        if (sent > 0 || failed > 0) {
+          refreshScheduledCount();
+          fetchCounts();
+          if (sent > 0) {
+            success(sent === 1 ? 'Scheduled email sent.' : `${sent} scheduled emails sent.`);
+            if (currentFolder === 'inbox' || currentFolder === 'sent') {
+              loadEmails(currentFolder, searchQuery);
+            }
+          } else if (failed > 0) {
+            error('A scheduled email failed to send. Check Scheduled for details.');
+          }
+        }
+      } catch {
+        // Non-blocking background schedule poll
+      }
+    };
+
+    const timer = setInterval(pollDue, 20000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [
+    isAuthenticated,
+    scheduledCount,
+    currentFolder,
+    searchQuery,
+    refreshScheduledCount,
+    fetchCounts,
+    loadEmails,
+    success,
+    error
+  ]);
+
   // Single Email Actions
   const toggleStar = async (id, e) => {
     if (e) e.stopPropagation();

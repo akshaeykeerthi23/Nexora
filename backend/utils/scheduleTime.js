@@ -212,13 +212,13 @@ function addDaysToWallClock(parts, days) {
 
 function extractTimeFromText(text) {
   // Match explicit clock times like "9 AM", "10:30 am", "16:45", "4pm"
-  const clockMatch = text.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i);
   const ampmMatch = text.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
   const hhmmMatch = text.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
 
   const match = ampmMatch || hhmmMatch;
   if (match) {
-    let hour = Number(match[1]);
+    const rawHour = match[1];
+    let hour = Number(rawHour);
     const minute = Number(match[2] || 0);
     const meridiem = (match[3] || '').toLowerCase();
 
@@ -230,26 +230,63 @@ function extractTimeFromText(text) {
       return null;
     }
 
-    return { hour, minute, matchedPhrase: match[0], explicit: true };
+    const ambiguous12Hour = !meridiem && !rawHour.startsWith('0') && hour >= 1 && hour <= 11;
+    return { hour, minute, matchedPhrase: match[0], explicit: true, ambiguous12Hour };
   }
 
   // Fallback for standalone "at 9" without am/pm when paired with time word
   const atHourMatch = text.match(/\bat\s+(\d{1,2})\b/i);
   if (atHourMatch) {
-    const hour = Number(atHourMatch[1]);
+    const rawHour = atHourMatch[1];
+    const hour = Number(rawHour);
     if (hour >= 0 && hour <= 23) {
-      return { hour, minute: 0, matchedPhrase: atHourMatch[0], explicit: true };
+      const ambiguous12Hour = !rawHour.startsWith('0') && hour >= 1 && hour <= 11;
+      return { hour, minute: 0, matchedPhrase: atHourMatch[0], explicit: true, ambiguous12Hour };
     }
   }
 
   for (const [word, timeVal] of Object.entries(DEFAULT_PART_OF_DAY_HOURS)) {
     if (new RegExp(`\\b${word}\\b`, 'i').test(text)) {
-      return { ...timeVal, matchedPhrase: word, explicit: false };
+      return { ...timeVal, matchedPhrase: word, explicit: false, ambiguous12Hour: false };
     }
   }
 
-  void clockMatch;
   return null;
+}
+
+function resolveSameDayCandidate(dayParts, timeInfo, tz, now, input) {
+  let effectiveHour = timeInfo.hour;
+
+  // Phrases like "tonight at 7" / "this evening at 6:52" imply PM for 1..11 without AM/PM
+  if (
+    timeInfo.ambiguous12Hour &&
+    /\b(tonight|this evening|evening|this afternoon|afternoon|night)\b/i.test(input)
+  ) {
+    effectiveHour += 12;
+    return zonedWallClockToUtc(
+      { ...dayParts, hour: effectiveHour, minute: timeInfo.minute },
+      tz
+    );
+  }
+
+  const candidate = zonedWallClockToUtc(
+    { ...dayParts, hour: effectiveHour, minute: timeInfo.minute },
+    tz
+  );
+
+  // If user typed "6:52" or "at 6:52" without AM/PM when 6:52 AM already passed today
+  // and 6:52 PM today is still in the future, prefer 6:52 PM today.
+  if (candidate.getTime() <= now.getTime() && timeInfo.ambiguous12Hour) {
+    const pmCandidate = zonedWallClockToUtc(
+      { ...dayParts, hour: effectiveHour + 12, minute: timeInfo.minute },
+      tz
+    );
+    if (pmCandidate.getTime() > now.getTime()) {
+      return pmCandidate;
+    }
+  }
+
+  return candidate;
 }
 
 /**
@@ -360,24 +397,26 @@ export function parseNaturalScheduleText(
     return buildSuccessResult(candidate, tz, 'ymd');
   }
 
+  const futureEffectiveHour =
+    timeInfo.ambiguous12Hour && /\b(tonight|evening|afternoon|night)\b/i.test(input)
+      ? timeInfo.hour + 12
+      : timeInfo.hour;
+
   // 5. "day after tomorrow" / "tomorrow" / "today" / "tonight"
   if (/\bday after tomorrow\b/i.test(input)) {
     const d = addDaysToWallClock(nowParts, 2);
-    const utc = zonedWallClockToUtc({ ...d, hour: timeInfo.hour, minute: timeInfo.minute }, tz);
+    const utc = zonedWallClockToUtc({ ...d, hour: futureEffectiveHour, minute: timeInfo.minute }, tz);
     return buildSuccessResult(utc, tz, 'day-after-tomorrow');
   }
 
   if (/\btomorrow\b/i.test(input)) {
     const d = addDaysToWallClock(nowParts, 1);
-    const utc = zonedWallClockToUtc({ ...d, hour: timeInfo.hour, minute: timeInfo.minute }, tz);
+    const utc = zonedWallClockToUtc({ ...d, hour: futureEffectiveHour, minute: timeInfo.minute }, tz);
     return buildSuccessResult(utc, tz, 'tomorrow');
   }
 
   if (/\b(today|tonight|this evening|this afternoon|this morning)\b/i.test(input)) {
-    const utc = zonedWallClockToUtc(
-      { year: nowParts.year, month: nowParts.month, day: nowParts.day, hour: timeInfo.hour, minute: timeInfo.minute },
-      tz
-    );
+    const utc = resolveSameDayCandidate(nowParts, timeInfo, tz, now, input);
     return buildSuccessResult(utc, tz, 'today');
   }
 
@@ -393,42 +432,36 @@ export function parseNaturalScheduleText(
 
     if (qualifier === 'next') {
       deltaDays = deltaDays === 0 ? 7 : deltaDays + 7;
-      // In common English "next Friday" while earlier in the week may mean upcoming Friday or +7;
-      // if targetDay is already later this week (> nowDayJs) and qualifier is "next", keep upcoming occurrence if delta < 7?
-      // Wait: if today is Wed (3) and user says "next Friday", most people expect next week's or upcoming Friday; wait standard convention if deltaDays - 7 > 0:
-      // Let's handle cleanly: if today is same weekday or past it, +7; otherwise if user explicitly says "next Monday" when today is Friday (target 1, delta 3), upcoming Monday IS delta=3! Let's follow intuitive calendar-week vs upcoming rule cleanly:
       if (deltaDays > 7 && deltaDays - 7 > 0) {
-        // When today is Tue and target is Fri, upcoming Fri is in 3 days; "next Friday" often means +7 or +3. Wait: to stay safe when deltaDays > 7:
-        // Keep deltaDays if user said "next <earlier-or-same-day>", wait: if targetDay > nowDayJs, next Friday in standard chrono = upcoming Friday OR week after. Let's use upcoming week (+7 only when deltaDays === 0 or targetDay <= nowDayJs):
         deltaDays = targetDay <= nowDayJs ? deltaDays : deltaDays - 7;
       }
     }
 
     const candidateDateParts = addDaysToWallClock(nowParts, deltaDays);
-    let candidate = zonedWallClockToUtc(
-      { ...candidateDateParts, hour: timeInfo.hour, minute: timeInfo.minute },
-      tz
-    );
+    let candidate =
+      deltaDays === 0
+        ? resolveSameDayCandidate(candidateDateParts, timeInfo, tz, now, input)
+        : zonedWallClockToUtc(
+            { ...candidateDateParts, hour: futureEffectiveHour, minute: timeInfo.minute },
+            tz
+          );
     if (deltaDays === 0 && candidate.getTime() <= now.getTime()) {
       const nextWeekParts = addDaysToWallClock(nowParts, 7);
       candidate = zonedWallClockToUtc(
-        { ...nextWeekParts, hour: timeInfo.hour, minute: timeInfo.minute },
+        { ...nextWeekParts, hour: futureEffectiveHour, minute: timeInfo.minute },
         tz
       );
     }
     return buildSuccessResult(candidate, tz, 'weekday');
   }
 
-  // 7. Standalone time today or tomorrow if already passed (e.g., "at 9 AM")
+  // 7. Standalone time today (prefer PM if AM already passed and input had no AM/PM), or tomorrow if both passed
   if (timeInfo && (timeInfo.explicit || /\b(morning|afternoon|evening|night|noon)\b/i.test(input))) {
-    let candidate = zonedWallClockToUtc(
-      { year: nowParts.year, month: nowParts.month, day: nowParts.day, hour: timeInfo.hour, minute: timeInfo.minute },
-      tz
-    );
+    let candidate = resolveSameDayCandidate(nowParts, timeInfo, tz, now, input);
     if (candidate.getTime() <= now.getTime()) {
       const tomorrowParts = addDaysToWallClock(nowParts, 1);
       candidate = zonedWallClockToUtc(
-        { ...tomorrowParts, hour: timeInfo.hour, minute: timeInfo.minute },
+        { ...tomorrowParts, hour: futureEffectiveHour, minute: timeInfo.minute },
         tz
       );
     }

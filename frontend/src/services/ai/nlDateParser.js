@@ -161,7 +161,8 @@ function extractTime(text) {
   const match = ampm || hhmm;
 
   if (match) {
-    let hour = Number(match[1]);
+    const rawHour = match[1];
+    let hour = Number(rawHour);
     const minute = Number(match[2] || 0);
     const meridiem = (match[3] || '').toLowerCase();
 
@@ -172,23 +173,58 @@ function extractTime(text) {
     } else if (hour < 0 || hour > 23) {
       return null;
     }
-    return { hour, minute, explicit: true };
+    const ambiguous12Hour = !meridiem && !rawHour.startsWith('0') && hour >= 1 && hour <= 11;
+    return { hour, minute, explicit: true, ambiguous12Hour };
   }
 
   const atHour = text.match(/\bat\s+(\d{1,2})\b/i);
   if (atHour) {
-    const hour = Number(atHour[1]);
+    const rawHour = atHour[1];
+    const hour = Number(rawHour);
     if (hour >= 0 && hour <= 23) {
-      return { hour, minute: 0, explicit: true };
+      const ambiguous12Hour = !rawHour.startsWith('0') && hour >= 1 && hour <= 11;
+      return { hour, minute: 0, explicit: true, ambiguous12Hour };
     }
   }
 
   for (const [word, time] of Object.entries(PART_OF_DAY)) {
     if (new RegExp(`\\b${word}\\b`, 'i').test(text)) {
-      return { ...time, explicit: false };
+      return { ...time, explicit: false, ambiguous12Hour: false };
     }
   }
   return null;
+}
+
+function resolveSameDayCandidate(dayParts, timeInfo, tz, now, input) {
+  let effectiveHour = timeInfo.hour;
+
+  if (
+    timeInfo.ambiguous12Hour &&
+    /\b(tonight|this evening|evening|this afternoon|afternoon|night)\b/i.test(input)
+  ) {
+    effectiveHour += 12;
+    return zonedWallClockToUtc(
+      { ...dayParts, hour: effectiveHour, minute: timeInfo.minute },
+      tz
+    );
+  }
+
+  const candidate = zonedWallClockToUtc(
+    { ...dayParts, hour: effectiveHour, minute: timeInfo.minute },
+    tz
+  );
+
+  if (candidate.getTime() <= now.getTime() && timeInfo.ambiguous12Hour) {
+    const pmCandidate = zonedWallClockToUtc(
+      { ...dayParts, hour: effectiveHour + 12, minute: timeInfo.minute },
+      tz
+    );
+    if (pmCandidate.getTime() > now.getTime()) {
+      return pmCandidate;
+    }
+  }
+
+  return candidate;
 }
 
 /**
@@ -273,21 +309,23 @@ export function parseNaturalScheduleText(
     return buildResult(candidate, tz, now);
   }
 
+  const futureEffectiveHour =
+    timeInfo.ambiguous12Hour && /\b(tonight|evening|afternoon|night)\b/i.test(input)
+      ? timeInfo.hour + 12
+      : timeInfo.hour;
+
   if (/\bday after tomorrow\b/i.test(input)) {
     const d = addDays(nowParts, 2);
-    return buildResult(zonedWallClockToUtc({ ...d, hour: timeInfo.hour, minute: timeInfo.minute }, tz), tz, now);
+    return buildResult(zonedWallClockToUtc({ ...d, hour: futureEffectiveHour, minute: timeInfo.minute }, tz), tz, now);
   }
 
   if (/\btomorrow\b/i.test(input)) {
     const d = addDays(nowParts, 1);
-    return buildResult(zonedWallClockToUtc({ ...d, hour: timeInfo.hour, minute: timeInfo.minute }, tz), tz, now);
+    return buildResult(zonedWallClockToUtc({ ...d, hour: futureEffectiveHour, minute: timeInfo.minute }, tz), tz, now);
   }
 
   if (/\b(today|tonight|this evening|this afternoon|this morning)\b/i.test(input)) {
-    const candidate = zonedWallClockToUtc(
-      { year: nowParts.year, month: nowParts.month, day: nowParts.day, hour: timeInfo.hour, minute: timeInfo.minute },
-      tz
-    );
+    const candidate = resolveSameDayCandidate(nowParts, timeInfo, tz, now, input);
     return buildResult(candidate, tz, now);
   }
 
@@ -303,22 +341,22 @@ export function parseNaturalScheduleText(
     }
 
     const d = addDays(nowParts, deltaDays);
-    let candidate = zonedWallClockToUtc({ ...d, hour: timeInfo.hour, minute: timeInfo.minute }, tz);
+    let candidate =
+      deltaDays === 0
+        ? resolveSameDayCandidate(d, timeInfo, tz, now, input)
+        : zonedWallClockToUtc({ ...d, hour: futureEffectiveHour, minute: timeInfo.minute }, tz);
     if (deltaDays === 0 && candidate.getTime() <= now.getTime()) {
       const nextWeek = addDays(nowParts, 7);
-      candidate = zonedWallClockToUtc({ ...nextWeek, hour: timeInfo.hour, minute: timeInfo.minute }, tz);
+      candidate = zonedWallClockToUtc({ ...nextWeek, hour: futureEffectiveHour, minute: timeInfo.minute }, tz);
     }
     return buildResult(candidate, tz, now);
   }
 
   if (timeInfo && (timeInfo.explicit || /\b(morning|afternoon|evening|night|noon)\b/i.test(input))) {
-    let candidate = zonedWallClockToUtc(
-      { year: nowParts.year, month: nowParts.month, day: nowParts.day, hour: timeInfo.hour, minute: timeInfo.minute },
-      tz
-    );
+    let candidate = resolveSameDayCandidate(nowParts, timeInfo, tz, now, input);
     if (candidate.getTime() <= now.getTime()) {
       const tomorrow = addDays(nowParts, 1);
-      candidate = zonedWallClockToUtc({ ...tomorrow, hour: timeInfo.hour, minute: timeInfo.minute }, tz);
+      candidate = zonedWallClockToUtc({ ...tomorrow, hour: futureEffectiveHour, minute: timeInfo.minute }, tz);
     }
     return buildResult(candidate, tz, now);
   }

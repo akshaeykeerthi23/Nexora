@@ -6,7 +6,11 @@ import {
   isPermanentAuthFailure,
   isRetryableGmailError
 } from './gmailSchedulingService.js';
-import { getDueMemoryRecords, getOwnerIdentity } from './schedulerStore.js';
+import {
+  getDueMemoryRecords,
+  getOwnerIdentity,
+  syncOwnerSnapshotInMemory
+} from './schedulerStore.js';
 
 const LOCK_TTL_MS = 5 * 60 * 1000;
 const RETRY_DELAYS_MINUTES = [2, 10, 30];
@@ -41,6 +45,9 @@ async function recoverStaleLocks(now = new Date()) {
 
 async function processMemoryQueue({ limit = 20, user = null, workerId = 'memory-worker' } = {}) {
   const summary = { processed: 0, sent: 0, retried: 0, failed: 0, details: [] };
+  if (user) {
+    syncOwnerSnapshotInMemory(user);
+  }
   const ownerKey = user ? getOwnerIdentity(user)?.ownerKey : null;
   const dueDocs = getDueMemoryRecords({ ownerKey, now: new Date(), limit });
 
@@ -52,7 +59,7 @@ async function processMemoryQueue({ limit = 20, user = null, workerId = 'memory-
     summary.processed += 1;
 
     try {
-      const sendResult = await deliverScheduledEmail(doc);
+      const sendResult = await deliverScheduledEmail(doc, user);
       doc.status = 'Sent';
       doc.gmailMessageId = sendResult?.id || `sent-${doc.id}`;
       doc.sentAt = new Date();
@@ -100,26 +107,26 @@ export async function processDueScheduledEmails({
   user = null,
   workerId = `worker-${process.pid}`
 } = {}) {
-  if (activeBatchPromise) {
-    return await activeBatchPromise;
+  while (activeBatchPromise) {
+    await activeBatchPromise;
   }
 
   activeBatchPromise = (async () => {
-    const dbReady = isDbConnected();
-
-    if (!dbReady) {
-      return await processMemoryQueue({ limit, user, workerId });
-    }
-
-    const summary = {
-      processed: 0,
-      sent: 0,
-      retried: 0,
-      failed: 0,
-      details: []
-    };
-
     try {
+      const dbReady = isDbConnected();
+
+      if (!dbReady) {
+        return await processMemoryQueue({ limit, user, workerId });
+      }
+
+      const summary = {
+        processed: 0,
+        sent: 0,
+        retried: 0,
+        failed: 0,
+        details: []
+      };
+
       const now = new Date();
       await recoverStaleLocks(now);
 
