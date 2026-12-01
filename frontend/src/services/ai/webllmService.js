@@ -228,16 +228,36 @@ class WebLLMManager {
 
   async hasCachedModel(modelId = this.state.modelId) {
     try {
-      const { hasModelInCache } = await getWebLLM();
-      const appConfig = await this.getAppConfig();
+      // Inspect browser Cache Storage natively before importing the multi-MB @mlc-ai/web-llm runtime
+      if (typeof caches === 'undefined') {
+        return false;
+      }
+      const cacheNames = await caches.keys();
+      const webllmCaches = cacheNames.filter((name) => /webllm|mlc/i.test(name));
+      if (webllmCaches.length === 0) {
+        return false;
+      }
+
+      const meta = getModelMetadata(modelId);
       const runtimeId = resolveRuntimeModelId(
         modelId,
         this.state.webgpu ? this.state.webgpu.shaderF16 : true
       );
-      if (await hasModelInCache(runtimeId, appConfig)) return true;
-      const meta = getModelMetadata(modelId);
-      if (meta.f32FallbackId && (await hasModelInCache(meta.f32FallbackId, appConfig))) {
-        return true;
+      const needles = [runtimeId, meta.id, meta.f32FallbackId]
+        .filter(Boolean)
+        .map((id) => id.replace(/-q4f\d+_1-MLC$/i, '').toLowerCase());
+
+      for (const cacheName of webllmCaches) {
+        const cache = await caches.open(cacheName);
+        const requests = await cache.keys();
+        if (
+          requests.some((req) => {
+            const urlLower = String(req?.url || '').toLowerCase();
+            return needles.some((n) => urlLower.includes(n));
+          })
+        ) {
+          return true;
+        }
       }
       return false;
     } catch {

@@ -1,13 +1,16 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 
 const ThemeContext = createContext(null);
 
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('nexora_theme') || 'light';
+    return localStorage.getItem('nexora_theme') || 'dark';
   });
 
-  const [resolvedDark, setResolvedDark] = useState(false);
+  const [resolvedDark, setResolvedDark] = useState(() => {
+    const saved = localStorage.getItem('nexora_theme') || 'dark';
+    return saved === 'dark';
+  });
 
   useEffect(() => {
     const root = document.documentElement;
@@ -15,11 +18,7 @@ export function ThemeProvider({ children }) {
 
     const applyTheme = () => {
       const useDark = theme === 'dark' || (theme === 'system' && mediaQuery.matches);
-      if (useDark) {
-        root.classList.add('dark');
-      } else {
-        root.classList.remove('dark');
-      }
+      root.classList.toggle('dark', useDark);
       setResolvedDark(useDark);
     };
 
@@ -30,18 +29,19 @@ export function ThemeProvider({ children }) {
     return () => mediaQuery.removeEventListener('change', applyTheme);
   }, [theme]);
 
-  const toggleTheme = () => {
+  const toggleTheme = useCallback(() => {
     setTheme((prev) => {
       if (prev === 'system') return resolvedDark ? 'light' : 'dark';
       return prev === 'light' ? 'dark' : 'light';
     });
-  };
+  }, [resolvedDark]);
 
-  return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme, isDark: resolvedDark }}>
-      {children}
-    </ThemeContext.Provider>
+  const value = useMemo(
+    () => ({ theme, setTheme, toggleTheme, isDark: resolvedDark }),
+    [theme, toggleTheme, resolvedDark]
   );
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {

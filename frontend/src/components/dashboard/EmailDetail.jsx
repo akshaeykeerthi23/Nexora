@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, Suspense, lazy } from 'react';
 import {
   ArrowLeft,
   Star,
@@ -16,11 +16,13 @@ import {
 import { useEmails } from '../../context/EmailContext';
 import { formatFullEmailDate, formatFileSize } from '../../utils/dateFormatter';
 import SanitizedEmailBody from '../email/SanitizedEmailBody';
-import AISmartReply from '../ai/AISmartReply';
 import emailService from '../../services/emailService';
+import { GlassCard, GlassButton, glassCx } from '../glass';
+
+const AISmartReply = lazy(() => import('../ai/AISmartReply'));
 
 export default function EmailDetail() {
-  const [smartReplyOpen, setSmartReplyOpen] = React.useState(false);
+  const [smartReplyOpen, setSmartReplyOpen] = useState(false);
   const {
     selectedEmail,
     selectEmail,
@@ -38,19 +40,19 @@ export default function EmailDetail() {
 
   if (loadingDetail) {
     return (
-      <div className="flex-1 flex flex-col h-full bg-white dark:bg-nexora-dark-surface p-6 animate-pulse space-y-5">
-        <div className="w-1/2 h-6 bg-slate-200 dark:bg-nexora-dark-card rounded" />
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-slate-200 dark:bg-nexora-dark-card" />
+      <div className="flex-1 flex flex-col h-full p-6 animate-pulse space-y-5">
+        <div className="w-2/3 h-6 bg-slate-400/20 rounded-xl" />
+        <div className="glass-surface rounded-[18px] p-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-slate-400/20" />
           <div className="space-y-2 flex-1">
-            <div className="w-1/4 h-4 bg-slate-200 dark:bg-nexora-dark-card rounded" />
-            <div className="w-1/3 h-3 bg-slate-200 dark:bg-nexora-dark-card rounded" />
+            <div className="w-1/4 h-4 bg-slate-400/20 rounded" />
+            <div className="w-1/3 h-3 bg-slate-400/15 rounded" />
           </div>
         </div>
-        <div className="space-y-3 pt-4">
-          <div className="w-full h-4 bg-slate-200 dark:bg-nexora-dark-card rounded" />
-          <div className="w-5/6 h-4 bg-slate-200 dark:bg-nexora-dark-card rounded" />
-          <div className="w-4/6 h-4 bg-slate-200 dark:bg-nexora-dark-card rounded" />
+        <div className="glass-surface rounded-[18px] p-6 space-y-3">
+          <div className="w-full h-3.5 bg-slate-400/15 rounded" />
+          <div className="w-5/6 h-3.5 bg-slate-400/15 rounded" />
+          <div className="w-4/6 h-3.5 bg-slate-400/15 rounded" />
         </div>
       </div>
     );
@@ -60,28 +62,30 @@ export default function EmailDetail() {
     return null;
   }
 
+  const senderInitial = (selectedEmail.fromName || selectedEmail.from || 'U').charAt(0).toUpperCase();
+
   return (
-    <div className="flex-1 flex flex-col h-full bg-nexora-ivory dark:bg-nexora-dark-bg overflow-hidden">
+    <div className="flex-1 flex flex-col h-full overflow-hidden animate-glass-enter">
       {/* Header Toolbar */}
-      <div className="h-12 px-3 sm:px-5 border-b border-nexora-border dark:border-nexora-border-dark flex items-center justify-between gap-2 bg-white dark:bg-nexora-dark-surface flex-shrink-0">
+      <div className="h-12 px-3 sm:px-5 border-b border-[var(--glass-border)] flex items-center justify-between gap-2 bg-white/25 dark:bg-white/[0.02] flex-shrink-0">
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => selectEmail(null)}
-            className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-nexora-dark-card transition-colors"
-            title="Back to list"
+            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+            title="Back"
             aria-label="Back to list"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
 
-          <div className="h-4 w-px bg-nexora-border dark:bg-nexora-border-dark mx-1" />
+          <div className="h-4 w-px bg-[var(--glass-border)] mx-1" />
 
           {currentFolder === 'trash' ? (
             <button
               type="button"
               onClick={() => restoreEmail(selectedEmail.id)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-emerald-500 hover:bg-emerald-500/10 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Restore</span>
@@ -91,7 +95,7 @@ export default function EmailDetail() {
               <button
                 type="button"
                 onClick={() => archiveEmail(selectedEmail.id)}
-                className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-nexora-dark-card transition-colors"
+                className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
                 title="Archive"
               >
                 <Archive className="w-4 h-4" />
@@ -100,8 +104,8 @@ export default function EmailDetail() {
               <button
                 type="button"
                 onClick={() => trashEmail(selectedEmail.id)}
-                className="p-1.5 rounded-md text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
-                title="Move to Trash"
+                className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                title="Trash"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -109,8 +113,8 @@ export default function EmailDetail() {
               <button
                 type="button"
                 onClick={() => markRead(selectedEmail.id, false)}
-                className="p-1.5 rounded-md text-slate-500 hover:text-nexora-electric hover:bg-indigo-50 dark:hover:bg-indigo-500/15 transition-colors"
-                title="Mark as unread"
+                className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-nexora-electric hover:bg-nexora-electric/10 transition-colors"
+                title="Mark unread"
               >
                 <Mail className="w-4 h-4" />
               </button>
@@ -120,103 +124,92 @@ export default function EmailDetail() {
           <button
             type="button"
             onClick={(e) => toggleStar(selectedEmail.id, e)}
-            className="p-1.5 rounded-md text-slate-400 hover:text-amber-400 transition-colors"
-            title={selectedEmail.isStarred ? 'Remove star' : 'Star message'}
+            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-amber-400 transition-colors"
+            title={selectedEmail.isStarred ? 'Remove star' : 'Star'}
           >
             <Star
-              className={`w-4 h-4 ${
-                selectedEmail.isStarred ? 'fill-amber-400 text-amber-400' : ''
-              }`}
+              className={glassCx(
+                'w-4 h-4',
+                selectedEmail.isStarred && 'fill-amber-400 text-amber-400'
+              )}
             />
           </button>
         </div>
 
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => handleReply(selectedEmail)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-nexora-border dark:border-nexora-border-dark bg-white dark:bg-nexora-dark-card text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-nexora-dark-surface transition-colors"
-            title="Reply"
-          >
+          <GlassButton size="xs" onClick={() => handleReply(selectedEmail)}>
             <Reply className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Reply</span>
-          </button>
+          </GlassButton>
 
-          <button
-            type="button"
+          <GlassButton
+            size="xs"
+            className="hidden md:inline-flex"
             onClick={() => handleReplyAll(selectedEmail)}
-            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-nexora-border dark:border-nexora-border-dark bg-white dark:bg-nexora-dark-card text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-nexora-dark-surface transition-colors"
-            title="Reply All"
           >
             <ReplyAll className="w-3.5 h-3.5" />
             <span>Reply All</span>
-          </button>
+          </GlassButton>
 
-          <button
-            type="button"
-            onClick={() => handleForward(selectedEmail)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-nexora-border dark:border-nexora-border-dark bg-white dark:bg-nexora-dark-card text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-nexora-dark-surface transition-colors"
-            title="Forward"
-          >
+          <GlassButton size="xs" onClick={() => handleForward(selectedEmail)}>
             <Forward className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Forward</span>
-          </button>
+          </GlassButton>
 
-          <button
-            type="button"
+          <GlassButton
+            variant={smartReplyOpen ? 'ai' : 'glass'}
+            size="xs"
             onClick={() => setSmartReplyOpen((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-nexora-border dark:border-nexora-border-dark bg-white dark:bg-nexora-dark-card text-xs font-medium text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-500/15 transition-colors"
+            className={!smartReplyOpen ? 'text-nexora-violet border-nexora-violet/30' : ''}
             aria-label="AI Reply"
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">AI Reply</span>
-          </button>
+          </GlassButton>
         </div>
       </div>
 
-      {/* Reading Pane */}
+      {/* Reading Environment */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
-        {/* Subject */}
-        <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight leading-snug">
+        <h1 className="text-lg sm:text-2xl font-display font-bold text-[var(--text-primary)] tracking-tight leading-snug">
           {selectedEmail.subject || '(No Subject)'}
         </h1>
 
-        {/* Sender & Recipient Metadata */}
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 p-4 rounded-xl bg-white dark:bg-nexora-dark-surface border border-nexora-border dark:border-nexora-border-dark shadow-nexora-xs">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-full bg-indigo-50 dark:bg-indigo-500/20 text-nexora-electric dark:text-indigo-300 font-semibold text-sm flex items-center justify-center flex-shrink-0">
-              {(selectedEmail.fromName || selectedEmail.from || 'U').charAt(0).toUpperCase()}
+        <GlassCard className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-full glass-btn-ai text-white font-display font-semibold text-sm flex items-center justify-center flex-shrink-0">
+              {senderInitial}
             </div>
             <div className="min-w-0 space-y-0.5">
               <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className="font-semibold text-sm text-slate-900 dark:text-white truncate">
+                <span className="font-semibold text-sm text-[var(--text-primary)] truncate">
                   {selectedEmail.fromName || selectedEmail.from}
                 </span>
                 {selectedEmail.fromEmail && (
-                  <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  <span className="text-xs text-[var(--text-muted)] truncate">
                     &lt;{selectedEmail.fromEmail}&gt;
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 break-words">
-                <span className="font-medium text-slate-600 dark:text-slate-300">To:</span>{' '}
+              <p className="text-xs text-[var(--text-secondary)] break-words">
+                <span className="font-medium text-[var(--text-muted)]">To:</span>{' '}
                 {selectedEmail.to || 'me'}
               </p>
               {selectedEmail.cc && (
-                <p className="text-xs text-slate-500 dark:text-slate-400 break-words">
-                  <span className="font-medium text-slate-600 dark:text-slate-300">Cc:</span>{' '}
+                <p className="text-xs text-[var(--text-secondary)] break-words">
+                  <span className="font-medium text-[var(--text-muted)]">Cc:</span>{' '}
                   {selectedEmail.cc}
                 </p>
               )}
             </div>
           </div>
 
-          <div className="text-xs text-slate-400 dark:text-slate-500 tabular-nums flex-shrink-0 sm:text-right">
+          <div className="text-xs text-[var(--text-muted)] tabular-nums flex-shrink-0 sm:text-right">
             {formatFullEmailDate(selectedEmail.date)}
           </div>
-        </div>
+        </GlassCard>
 
-        {/* Message Body */}
+        {/* Sanitized High-Contrast Reading Sheet */}
         <SanitizedEmailBody
           bodyHtml={selectedEmail.bodyHtml}
           bodyText={selectedEmail.bodyText}
@@ -224,8 +217,8 @@ export default function EmailDetail() {
 
         {/* Attachments */}
         {selectedEmail.attachments && selectedEmail.attachments.length > 0 && (
-          <div className="space-y-2.5 pt-2">
-            <h4 className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+          <div className="space-y-2.5 pt-1">
+            <h4 className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider flex items-center gap-1.5">
               <Paperclip className="w-3.5 h-3.5" />
               <span>Attachments ({selectedEmail.attachments.length})</span>
             </h4>
@@ -243,17 +236,17 @@ export default function EmailDetail() {
                     key={att.id || idx}
                     href={downloadUrl}
                     download={att.filename}
-                    className="flex items-center justify-between p-3 rounded-xl border border-nexora-border dark:border-nexora-border-dark bg-white dark:bg-nexora-dark-surface hover:border-nexora-electric/60 transition-colors group"
+                    className="flex items-center justify-between p-3 rounded-2xl glass-surface hover:border-nexora-electric/55 hover:bg-[var(--glass-bg-hover)] transition-all group"
                   >
                     <div className="min-w-0 flex-1 pr-2">
-                      <p className="text-xs font-semibold text-slate-900 dark:text-white truncate group-hover:text-nexora-electric transition-colors">
+                      <p className="text-xs font-semibold text-[var(--text-primary)] truncate group-hover:text-nexora-electric transition-colors">
                         {att.filename}
                       </p>
-                      <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">
+                      <p className="text-[11px] text-[var(--text-muted)] mt-0.5 tabular-nums">
                         {formatFileSize(att.size)}
                       </p>
                     </div>
-                    <div className="p-1.5 rounded-lg text-slate-400 group-hover:text-nexora-electric group-hover:bg-indigo-50 dark:group-hover:bg-indigo-500/15 transition-colors flex-shrink-0">
+                    <div className="p-1.5 rounded-xl text-[var(--text-muted)] group-hover:text-nexora-electric group-hover:bg-nexora-electric/15 transition-colors flex-shrink-0">
                       <Download className="w-4 h-4" />
                     </div>
                   </a>
@@ -263,51 +256,50 @@ export default function EmailDetail() {
           </div>
         )}
 
-        {/* Quick Reply / Reply All / Forward Bar */}
-        <div className="pt-2 flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => handleReply(selectedEmail)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-nexora-electric hover:bg-nexora-electric-hover text-white font-medium text-xs transition-colors shadow-nexora-xs"
-          >
+        {/* Quick Reply Bar */}
+        <div className="pt-1 flex flex-wrap items-center gap-2">
+          <GlassButton variant="primary" size="sm" onClick={() => handleReply(selectedEmail)}>
             <Reply className="w-3.5 h-3.5" />
             <span>Reply</span>
-          </button>
+          </GlassButton>
 
-          <button
-            type="button"
-            onClick={() => handleReplyAll(selectedEmail)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-nexora-border dark:border-nexora-border-dark bg-white dark:bg-nexora-dark-surface text-slate-700 dark:text-slate-200 font-medium text-xs hover:bg-slate-50 dark:hover:bg-nexora-dark-card transition-colors"
-          >
+          <GlassButton size="sm" onClick={() => handleReplyAll(selectedEmail)}>
             <ReplyAll className="w-3.5 h-3.5" />
             <span>Reply All</span>
-          </button>
+          </GlassButton>
 
-          <button
-            type="button"
-            onClick={() => handleForward(selectedEmail)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-nexora-border dark:border-nexora-border-dark bg-white dark:bg-nexora-dark-surface text-slate-700 dark:text-slate-200 font-medium text-xs hover:bg-slate-50 dark:hover:bg-nexora-dark-card transition-colors"
-          >
+          <GlassButton size="sm" onClick={() => handleForward(selectedEmail)}>
             <Forward className="w-3.5 h-3.5" />
             <span>Forward</span>
-          </button>
+          </GlassButton>
 
-          <button
-            type="button"
+          <GlassButton
+            variant={smartReplyOpen ? 'ai' : 'glass'}
+            size="sm"
             onClick={() => setSmartReplyOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-violet-200 dark:border-violet-500/30 bg-violet-50/60 dark:bg-violet-500/10 text-violet-700 dark:text-violet-300 font-medium text-xs hover:bg-violet-100 dark:hover:bg-violet-500/20 transition-colors"
+            className={!smartReplyOpen ? 'text-nexora-violet border-nexora-violet/35' : ''}
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>AI Reply</span>
-          </button>
+          </GlassButton>
         </div>
 
-        {/* Local Browser AI Smart Reply */}
-        <AISmartReply
-          email={selectedEmail}
-          open={smartReplyOpen}
-          onClose={() => setSmartReplyOpen(false)}
-        />
+        {/* Lazy-loaded Smart Reply Panel */}
+        {smartReplyOpen && (
+          <Suspense
+            fallback={
+              <div className="p-4 rounded-[18px] glass-surface text-xs text-[var(--text-muted)]">
+                Loading AI Reply...
+              </div>
+            }
+          >
+            <AISmartReply
+              email={selectedEmail}
+              open={smartReplyOpen}
+              onClose={() => setSmartReplyOpen(false)}
+            />
+          </Suspense>
+        )}
       </div>
     </div>
   );

@@ -1,13 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from '../components/dashboard/Sidebar';
 import TopNav from '../components/dashboard/TopNav';
-import ComposeModal from '../components/email/ComposeModal';
-import AISidebar from '../components/ai/AISidebar';
 import { useAuth } from '../context/AuthContext';
+import { useAI } from '../context/AIContext';
+import { useEmails } from '../context/EmailContext';
+
+const AISidebar = lazy(() => import('../components/ai/AISidebar'));
+const ComposeModal = lazy(() => import('../components/email/ComposeModal'));
 
 export default function DashboardLayout() {
   const { settings } = useAuth();
+  const { isAISidebarOpen } = useAI();
+  const { isComposeOpen } = useEmails();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(Boolean(settings?.sidebarCollapsed));
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
@@ -18,8 +23,7 @@ export default function DashboardLayout() {
   }, [settings?.sidebarCollapsed]);
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-white dark:bg-nexora-dark-bg">
-      {/* Left Navigation Sidebar (Desktop rail + Mobile Drawer) */}
+    <div className="nexora-ambient-bg flex h-screen w-screen overflow-hidden p-2 sm:p-3 gap-2.5 sm:gap-3">
       <Sidebar
         collapsed={sidebarCollapsed}
         setCollapsed={setSidebarCollapsed}
@@ -27,19 +31,25 @@ export default function DashboardLayout() {
         setMobileOpen={setMobileDrawerOpen}
       />
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 gap-2.5 sm:gap-3 overflow-hidden">
         <TopNav onOpenMobileMenu={() => setMobileDrawerOpen(true)} />
-        <div className="flex-1 flex min-h-0 overflow-hidden">
-          <main className="flex-1 overflow-hidden relative min-w-0">
+        <div className="flex-1 flex min-h-0 gap-2.5 sm:gap-3 overflow-hidden">
+          <main className="flex-1 overflow-hidden relative min-w-0 glass-panel rounded-[22px]">
             <Outlet />
           </main>
-          <AISidebar />
+          {isAISidebarOpen && (
+            <Suspense fallback={null}>
+              <AISidebar />
+            </Suspense>
+          )}
         </div>
       </div>
 
-      {/* Compose Drawer / Modal */}
-      <ComposeModal />
+      {isComposeOpen && (
+        <Suspense fallback={null}>
+          <ComposeModal />
+        </Suspense>
+      )}
     </div>
   );
 }

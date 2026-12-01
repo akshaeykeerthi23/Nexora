@@ -8,6 +8,7 @@ import { SMART_REPLY_STYLES } from '../../services/ai/aiPromptService';
 import { generateSmartReply, plainTextToSafeHtml } from '../../services/ai/aiWritingService';
 import emailService from '../../services/emailService';
 import AIModelStatus from './AIModelStatus';
+import { GlassCard, GlassButton, GlassInput, GlassTextarea, glassCx } from '../glass';
 
 export default function AISmartReply({ email, open, onClose }) {
   const aiState = useAI();
@@ -84,7 +85,7 @@ export default function AISmartReply({ email, open, onClose }) {
       setGenerated(false);
       setReplyBody('');
       if (onClose) onClose();
-      loadEmails();
+      loadEmails(undefined, undefined, { force: true });
       fetchCounts();
     } catch (err) {
       error(err?.message || 'Failed to send reply.');
@@ -96,7 +97,7 @@ export default function AISmartReply({ email, open, onClose }) {
   if (!open) return null;
 
   return (
-    <div className="p-4 rounded-xl bg-white dark:bg-nexora-dark-surface border border-nexora-border dark:border-nexora-border-dark shadow-nexora-sm space-y-3">
+    <GlassCard accent="ai" className="space-y-3 animate-glass-enter">
       <div className="flex items-center justify-between gap-2">
         <div className="flex-1 min-w-0">
           <AIModelStatus compact />
@@ -104,7 +105,7 @@ export default function AISmartReply({ email, open, onClose }) {
         <button
           type="button"
           onClick={onClose}
-          className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-white flex-shrink-0"
+          className="p-1.5 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 flex-shrink-0 transition-colors"
           aria-label="Close"
         >
           <X className="w-4 h-4" />
@@ -119,69 +120,67 @@ export default function AISmartReply({ email, open, onClose }) {
               type="button"
               onClick={() => handleGenerate(styleName)}
               disabled={generating}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+              className={glassCx(
+                'px-2.5 py-1 rounded-xl text-xs font-medium transition-all',
                 replyStyle === styleName
-                  ? 'bg-violet-600 text-white'
-                  : 'bg-slate-100 dark:bg-nexora-dark-card text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-              }`}
+                  ? 'glass-btn-ai text-white'
+                  : 'glass-surface text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              )}
             >
               {styleName}
             </button>
           ))}
         </div>
 
-        <button
-          type="button"
+        <GlassButton
+          variant="ai"
+          size="xs"
           onClick={() => handleGenerate(replyStyle)}
           disabled={generating}
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-medium disabled:opacity-50"
         >
           {generating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
           <span>{generated ? 'Regenerate' : 'Generate'}</span>
-        </button>
+        </GlassButton>
       </div>
 
       {(generated || generating || replyBody) && (
         <div className="space-y-2.5">
-          <input
+          <GlassInput
             type="text"
             value={replySubject}
             onChange={(e) => setReplySubject(e.target.value)}
-            className="w-full px-3 py-1.5 rounded-lg bg-nexora-ivory dark:bg-nexora-dark-card border border-nexora-border dark:border-nexora-border-dark text-xs font-medium text-slate-900 dark:text-white"
             aria-label="Subject"
           />
 
-          <textarea
+          <GlassTextarea
             rows={5}
             value={replyBody}
             onChange={(e) => setReplyBody(e.target.value)}
             placeholder="Reply draft..."
-            className="w-full p-3 rounded-lg bg-nexora-ivory dark:bg-nexora-dark-card border border-nexora-border dark:border-nexora-border-dark text-sm text-slate-900 dark:text-white leading-relaxed"
           />
 
           <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
+            <GlassButton
+              size="xs"
               onClick={handleOpenInCompose}
               disabled={!replyBody.trim()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-nexora-border dark:border-nexora-border-dark text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-nexora-dark-card disabled:opacity-50"
             >
               <PenSquare className="w-3.5 h-3.5" />
               <span>Compose</span>
-            </button>
+            </GlassButton>
 
-            <button
-              type="button"
+            <GlassButton
+              variant="primary"
+              size="sm"
               onClick={handleApprovedSend}
               disabled={sending || generating || !replyBody.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-nexora-electric hover:bg-nexora-electric-hover text-white text-xs font-medium disabled:opacity-50"
             >
               <Send className="w-3.5 h-3.5" />
               <span>{sending ? 'Sending...' : 'Send'}</span>
-            </button>
+            </GlassButton>
           </div>
         </div>
       )}
-    </div>
+    </GlassCard>
   );
 }

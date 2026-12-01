@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import webllmManager, {
   AI_MODELS,
   DEFAULT_AI_MODEL_ID,
@@ -163,39 +163,54 @@ export function AIProvider({ children }) {
     info('Unloaded AI model from device GPU memory.');
   }, [info]);
 
-  return (
-    <AIContext.Provider
-      value={{
-        aiEnabled,
-        selectedModelId,
-        models: AI_MODELS,
-        selectedModelMeta: getModelMetadata(selectedModelId),
-        status: !aiEnabled ? 'disabled' : engineState.status,
-        progress: engineState.progress,
-        progressText: !aiEnabled
-          ? 'Nexora AI is disabled in Settings. Template fallback remains available.'
-          : engineState.progressText,
-        generationProgress: engineState.generationProgress,
-        cached: engineState.cached,
-        webgpu: engineState.webgpu,
-        error: engineState.error,
-        storageEstimate,
-        initializeAI,
-        updateAISettings,
-        clearCachedModel,
-        clearAllCachedModels,
-        cancelGeneration,
-        unloadAI,
-        refreshEnvironmentStatus,
-        isAISidebarOpen,
-        openAISidebar,
-        closeAISidebar,
-        toggleAISidebar
-      }}
-    >
-      {children}
-    </AIContext.Provider>
+  const contextValue = useMemo(
+    () => ({
+      aiEnabled,
+      selectedModelId,
+      models: AI_MODELS,
+      selectedModelMeta: getModelMetadata(selectedModelId),
+      status: !aiEnabled ? 'disabled' : engineState.status,
+      progress: engineState.progress,
+      progressText: !aiEnabled
+        ? 'Nexora AI is disabled in Settings. Template fallback remains available.'
+        : engineState.progressText,
+      generationProgress: engineState.generationProgress,
+      cached: engineState.cached,
+      webgpu: engineState.webgpu,
+      error: engineState.error,
+      storageEstimate,
+      initializeAI,
+      updateAISettings,
+      clearCachedModel,
+      clearAllCachedModels,
+      cancelGeneration,
+      unloadAI,
+      refreshEnvironmentStatus,
+      isAISidebarOpen,
+      openAISidebar,
+      closeAISidebar,
+      toggleAISidebar
+    }),
+    [
+      aiEnabled,
+      selectedModelId,
+      engineState,
+      storageEstimate,
+      initializeAI,
+      updateAISettings,
+      clearCachedModel,
+      clearAllCachedModels,
+      cancelGeneration,
+      unloadAI,
+      refreshEnvironmentStatus,
+      isAISidebarOpen,
+      openAISidebar,
+      closeAISidebar,
+      toggleAISidebar
+    ]
   );
+
+  return <AIContext.Provider value={contextValue}>{children}</AIContext.Provider>;
 }
 
 export function useAI() {

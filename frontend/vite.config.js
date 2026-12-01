@@ -19,11 +19,38 @@ export default defineConfig({
     }
   },
   worker: {
-    format: 'es'
+    format: 'es',
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('@mlc-ai/web-llm')) {
+            return 'vendor-webllm';
+          }
+        }
+      }
+    }
   },
   build: {
     outDir: 'dist',
     sourcemap: false,
-    chunkSizeWarningLimit: 5500
+    chunkSizeWarningLimit: 6500,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('@mlc-ai/web-llm')) return 'vendor-webllm';
+            if (id.includes('react-router-dom') || id.includes('@remix-run/router')) {
+              return 'vendor-router';
+            }
+            if (id.includes('react-dom') || /node_modules[\\/]react[\\/]/.test(id)) {
+              return 'vendor-react';
+            }
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (id.includes('axios')) return 'vendor-http';
+            if (id.includes('dompurify')) return 'vendor-sanitize';
+          }
+        }
+      }
+    }
   }
 });

@@ -17,7 +17,7 @@ export default function SanitizedEmailBody({ bodyHtml, bodyText }) {
   }, [bodyHtml, bodyText]);
 
   return (
-    <div className="bg-white rounded-xl border border-nexora-border dark:border-nexora-border-dark p-4 sm:p-6 shadow-nexora-xs">
+    <div className="rounded-[20px] bg-white/95 dark:bg-slate-50/95 border border-[var(--glass-border)] p-5 sm:p-7 shadow-[var(--glass-shadow-sm)]">
       <div
         className="email-content-rendered max-w-none text-sm text-slate-900"
         dangerouslySetInnerHTML={{ __html: sanitized }}

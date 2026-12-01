@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, Suspense, lazy } from 'react';
 import {
   Sparkles,
   X,
@@ -10,7 +10,8 @@ import {
   CalendarClock,
   Loader2,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Maximize2
 } from 'lucide-react';
 import { useAI } from '../../context/AIContext';
 import { useAuth } from '../../context/AuthContext';
@@ -28,7 +29,16 @@ import {
   plainTextToSafeHtml
 } from '../../services/ai/aiWritingService';
 import AIModelStatus from './AIModelStatus';
-import AISchedulePanel from './AISchedulePanel';
+import { GlassButton, GlassInput, GlassTextarea, GlassSelect, glassCx } from '../glass';
+
+const AISchedulePanel = lazy(() => import('./AISchedulePanel'));
+
+const QUICK_PROMPTS = [
+  'Follow up on project status',
+  'Request leave for tomorrow',
+  'Confirm meeting time',
+  'Send thank-you note'
+];
 
 export default function AISidebar() {
   const aiState = useAI();
@@ -147,32 +157,50 @@ export default function AISidebar() {
 
   return (
     <>
-      {/* Mobile backdrop */}
       <div
-        className="fixed inset-0 bg-slate-900/30 z-30 lg:hidden"
+        className="fixed inset-0 bg-slate-950/45 backdrop-blur-sm z-30 lg:hidden"
         onClick={closeAISidebar}
       />
 
-      <aside className="fixed lg:static inset-y-0 right-0 z-40 w-full sm:w-[380px] lg:w-[390px] flex-shrink-0 h-full bg-white dark:bg-nexora-dark-surface border-l border-nexora-border dark:border-nexora-border-dark flex flex-col shadow-xl lg:shadow-none">
+      <aside className="fixed lg:static inset-y-2.5 right-2.5 lg:inset-auto z-40 w-[calc(100vw-1.25rem)] sm:w-[385px] lg:w-[395px] flex-shrink-0 h-[calc(100dvh-1.25rem)] lg:h-full glass-floating rounded-[22px] flex flex-col overflow-hidden animate-glass-slide">
         {/* Header */}
-        <div className="h-14 px-4 border-b border-nexora-border dark:border-nexora-border-dark flex items-center justify-between flex-shrink-0">
+        <div className="h-14 px-4 border-b border-[var(--glass-border)] flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-            <span className="text-sm font-semibold text-slate-900 dark:text-white">Nexora AI</span>
+            <div className="w-7 h-7 rounded-xl glass-btn-ai flex items-center justify-center text-white">
+              <Sparkles className="w-3.5 h-3.5" />
+            </div>
+            <span className="text-sm font-display font-semibold text-[var(--text-primary)]">
+              Nexora AI
+            </span>
           </div>
 
-          <button
-            type="button"
-            onClick={closeAISidebar}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-nexora-dark-card transition-colors"
-            aria-label="Close AI sidebar"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                closeAISidebar();
+                navigate('/ai');
+              }}
+              className="p-1.5 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+              title="Open AI Studio"
+              aria-label="Open full AI workspace"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={closeAISidebar}
+              className="p-1.5 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+              aria-label="Close AI sidebar"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Mode Tabs */}
-        <div className="px-3 pt-2.5 pb-2 border-b border-nexora-border dark:border-nexora-border-dark flex items-center gap-1 flex-shrink-0">
+        <div className="px-3.5 pt-3 pb-2.5 border-b border-[var(--glass-border)] flex items-center gap-1.5 flex-shrink-0">
           {[
             { id: 'write', label: 'Write' },
             { id: 'letter', label: 'Letter' },
@@ -182,40 +210,43 @@ export default function AISidebar() {
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+              className={glassCx(
+                'flex-1 py-1.5 rounded-xl text-xs font-medium transition-all',
                 tab === t.id
-                  ? 'bg-violet-600 text-white'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-nexora-dark-card'
-              }`}
+                  ? 'glass-btn-ai text-white'
+                  : 'glass-surface text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              )}
             >
               {t.label}
             </button>
           ))}
         </div>
 
-        {/* Compact Model Status */}
-        <div className="px-3 pt-2.5 flex-shrink-0">
+        {/* Model Status */}
+        <div className="px-3.5 pt-3 flex-shrink-0">
           <AIModelStatus compact />
         </div>
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5">
           {tab === 'schedule' ? (
-            <AISchedulePanel
-              onScheduled={() => {
-                closeAISidebar();
-                navigate('/scheduled');
-              }}
-            />
+            <Suspense fallback={<div className="text-xs text-[var(--text-muted)]">Loading...</div>}>
+              <AISchedulePanel
+                onScheduled={() => {
+                  closeAISidebar();
+                  navigate('/scheduled');
+                }}
+              />
+            </Suspense>
           ) : (
             <>
               <form onSubmit={handleGenerate} className="space-y-2.5">
                 <div className="grid grid-cols-2 gap-2">
                   {tab === 'letter' ? (
-                    <select
+                    <GlassSelect
                       value={letterType}
                       onChange={(e) => setLetterType(e.target.value)}
-                      className="col-span-2 px-2.5 py-1.5 rounded-lg bg-nexora-ivory dark:bg-nexora-dark-card border border-nexora-border dark:border-nexora-border-dark text-xs text-slate-900 dark:text-white"
+                      className="col-span-2 py-1.5 text-xs"
                       aria-label="Letter type"
                     >
                       {LETTER_TYPES.map((lt) => (
@@ -223,12 +254,12 @@ export default function AISidebar() {
                           {lt.label}
                         </option>
                       ))}
-                    </select>
+                    </GlassSelect>
                   ) : (
-                    <select
+                    <GlassSelect
                       value={style}
                       onChange={(e) => setStyle(e.target.value)}
-                      className="px-2.5 py-1.5 rounded-lg bg-nexora-ivory dark:bg-nexora-dark-card border border-nexora-border dark:border-nexora-border-dark text-xs text-slate-900 dark:text-white"
+                      className="py-1.5 text-xs"
                       aria-label="Style"
                     >
                       {WRITING_STYLES.map((s) => (
@@ -236,14 +267,14 @@ export default function AISidebar() {
                           {s}
                         </option>
                       ))}
-                    </select>
+                    </GlassSelect>
                   )}
 
                   {tab === 'write' && (
                     <button
                       type="button"
                       onClick={() => setShowMoreFields((v) => !v)}
-                      className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-nexora-border dark:border-nexora-border-dark text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-nexora-dark-card"
+                      className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl glass-surface text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     >
                       <span>Details</span>
                       {showMoreFields ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -252,34 +283,34 @@ export default function AISidebar() {
                 </div>
 
                 {showMoreFields && (
-                  <div className="space-y-2 p-2.5 rounded-lg bg-nexora-ivory dark:bg-nexora-dark-card border border-nexora-border dark:border-nexora-border-dark">
+                  <div className="space-y-2 p-2.5 rounded-2xl glass-surface">
                     <div className="grid grid-cols-2 gap-2">
-                      <input
+                      <GlassInput
                         type="text"
                         value={recipientName}
                         onChange={(e) => setRecipientName(e.target.value)}
                         placeholder="Recipient"
-                        className="px-2.5 py-1.5 rounded-md bg-white dark:bg-nexora-dark-surface border border-nexora-border dark:border-nexora-border-dark text-xs text-slate-900 dark:text-white"
+                        className="py-1.5 text-xs"
                       />
-                      <input
+                      <GlassInput
                         type="text"
                         value={recipientRole}
                         onChange={(e) => setRecipientRole(e.target.value)}
                         placeholder="Role"
-                        className="px-2.5 py-1.5 rounded-md bg-white dark:bg-nexora-dark-surface border border-nexora-border dark:border-nexora-border-dark text-xs text-slate-900 dark:text-white"
+                        className="py-1.5 text-xs"
                       />
                     </div>
-                    <input
+                    <GlassInput
                       type="text"
                       value={importantDetails}
                       onChange={(e) => setImportantDetails(e.target.value)}
                       placeholder="Key details"
-                      className="w-full px-2.5 py-1.5 rounded-md bg-white dark:bg-nexora-dark-surface border border-nexora-border dark:border-nexora-border-dark text-xs text-slate-900 dark:text-white"
+                      className="py-1.5 text-xs"
                     />
                   </div>
                 )}
 
-                <textarea
+                <GlassTextarea
                   rows={3}
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
@@ -290,91 +321,92 @@ export default function AISidebar() {
                     }
                   }}
                   placeholder={tab === 'letter' ? 'Describe letter...' : 'Describe email...'}
-                  className="w-full p-2.5 rounded-lg bg-nexora-ivory dark:bg-nexora-dark-card border border-nexora-border dark:border-nexora-border-dark text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500/30 resize-none"
+                  className="resize-none"
                 />
 
-                <button
+                {!hasOutput && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_PROMPTS.map((qp) => (
+                      <button
+                        key={qp}
+                        type="button"
+                        onClick={() => setPrompt(qp)}
+                        className="px-2.5 py-1 rounded-full glass-surface text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-nexora-violet/45 transition-colors"
+                      >
+                        {qp}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <GlassButton
                   type="submit"
+                  variant="ai"
+                  size="sm"
                   disabled={generating || !prompt.trim()}
-                  className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-medium disabled:opacity-50 transition-colors"
+                  className="w-full"
                 >
                   {generating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                   <span>{generating ? 'Generating...' : 'Generate'}</span>
-                </button>
+                </GlassButton>
               </form>
 
               {generating && streamingText && (
-                <div className="p-3 rounded-lg bg-nexora-ivory dark:bg-nexora-dark-card border border-nexora-border dark:border-nexora-border-dark text-xs text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
+                <div className="p-3 rounded-2xl glass-surface text-xs text-[var(--text-secondary)] whitespace-pre-wrap animate-glass-enter">
                   {streamingText}
                 </div>
               )}
 
               {hasOutput && (
-                <div className="space-y-2.5 pt-2 border-t border-nexora-border dark:border-nexora-border-dark">
+                <div className="space-y-2.5 pt-2.5 border-t border-[var(--glass-border)] animate-glass-enter">
                   {tab !== 'letter' && (
-                    <input
+                    <GlassInput
                       type="text"
                       value={subject}
                       onChange={(e) => setSubject(e.target.value)}
                       placeholder="Subject"
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-nexora-ivory dark:bg-nexora-dark-card border border-nexora-border dark:border-nexora-border-dark text-xs font-medium text-slate-900 dark:text-white"
+                      className="py-1.5 text-xs font-medium"
                     />
                   )}
 
-                  <textarea
+                  <GlassTextarea
                     rows={10}
                     value={body}
                     onChange={(e) => setBody(e.target.value)}
-                    className="w-full p-2.5 rounded-lg bg-nexora-ivory dark:bg-nexora-dark-card border border-nexora-border dark:border-nexora-border-dark text-xs sm:text-sm text-slate-900 dark:text-white leading-relaxed"
                   />
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleInsert}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-nexora-electric hover:bg-nexora-electric-hover text-white text-xs font-medium"
-                    >
+                    <GlassButton variant="primary" size="xs" onClick={handleInsert}>
                       <PenSquare className="w-3.5 h-3.5" />
                       <span>Insert</span>
-                    </button>
+                    </GlassButton>
 
-                    <button
-                      type="button"
-                      onClick={handleCopy}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-nexora-border dark:border-nexora-border-dark text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-nexora-dark-card"
-                    >
+                    <GlassButton size="xs" onClick={handleCopy}>
                       <Copy className="w-3.5 h-3.5" />
                       <span>Copy</span>
-                    </button>
+                    </GlassButton>
 
                     {tab === 'letter' && (
-                      <button
-                        type="button"
-                        onClick={handleDownloadTxt}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-nexora-border dark:border-nexora-border-dark text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-nexora-dark-card"
-                      >
+                      <GlassButton size="xs" onClick={handleDownloadTxt}>
                         <Download className="w-3.5 h-3.5" />
                         <span>TXT</span>
-                      </button>
+                      </GlassButton>
                     )}
 
                     {tab === 'write' && (
-                      <button
-                        type="button"
-                        onClick={() => setInlineSchedule((v) => !v)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-nexora-border dark:border-nexora-border-dark text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-nexora-dark-card"
-                      >
+                      <GlassButton size="xs" onClick={() => setInlineSchedule((v) => !v)}>
                         <CalendarClock className="w-3.5 h-3.5" />
                         <span>Schedule</span>
-                      </button>
+                      </GlassButton>
                     )}
 
                     <button
                       type="button"
                       onClick={() => handleGenerate()}
                       disabled={generating}
-                      className="p-1.5 rounded-lg border border-nexora-border dark:border-nexora-border-dark text-slate-500 hover:text-slate-900 dark:hover:text-white ml-auto"
+                      className="p-1.5 rounded-lg glass-surface text-[var(--text-muted)] hover:text-[var(--text-primary)] ml-auto"
                       aria-label="Regenerate"
+                      title="Regenerate"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                     </button>
@@ -382,22 +414,25 @@ export default function AISidebar() {
                     <button
                       type="button"
                       onClick={handleClear}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10"
                       aria-label="Discard"
+                      title="Discard"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
 
                   {inlineSchedule && (
-                    <AISchedulePanel
-                      initialDraft={{
-                        subject,
-                        bodyHtml: plainTextToSafeHtml(body)
-                      }}
-                      onScheduled={() => setInlineSchedule(false)}
-                      onCancel={() => setInlineSchedule(false)}
-                    />
+                    <Suspense fallback={null}>
+                      <AISchedulePanel
+                        initialDraft={{
+                          subject,
+                          bodyHtml: plainTextToSafeHtml(body)
+                        }}
+                        onScheduled={() => setInlineSchedule(false)}
+                        onCancel={() => setInlineSchedule(false)}
+                      />
+                    </Suspense>
                   )}
                 </div>
               )}

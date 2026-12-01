@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import authService from '../services/authService';
 import emailService from '../services/emailService';
 import { useToast } from './ToastContext';
@@ -65,7 +65,7 @@ export function AuthProvider({ children }) {
     fetchCurrentUser();
   }, [fetchCurrentUser]);
 
-  const loginWithGoogle = async () => {
+  const loginWithGoogle = useCallback(async () => {
     try {
       const res = await authService.getAuthUrl();
       if (res && res.url) {
@@ -76,9 +76,9 @@ export function AuthProvider({ children }) {
     } catch (err) {
       error(err.message || 'Failed to start Google sign-in.');
     }
-  };
+  }, [error]);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       await authService.logout();
       setUser(null);
@@ -90,9 +90,9 @@ export function AuthProvider({ children }) {
       setSettings(null);
       setMailboxProfile(null);
     }
-  };
+  }, [success]);
 
-  const disconnect = async () => {
+  const disconnect = useCallback(async () => {
     try {
       await authService.disconnect();
       setUser(null);
@@ -102,28 +102,27 @@ export function AuthProvider({ children }) {
     } catch (err) {
       error(err.message || 'Failed to disconnect account.');
     }
-  };
+  }, [error, success]);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        setUser,
-        settings,
-        setSettings,
-        mailboxProfile,
-        loading,
-        hasLiveCredentials,
-        loginWithGoogle,
-        logout,
-        disconnect,
-        refreshUser: fetchCurrentUser,
-        isAuthenticated: Boolean(user)
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({
+      user,
+      setUser,
+      settings,
+      setSettings,
+      mailboxProfile,
+      loading,
+      hasLiveCredentials,
+      loginWithGoogle,
+      logout,
+      disconnect,
+      refreshUser: fetchCurrentUser,
+      isAuthenticated: Boolean(user)
+    }),
+    [user, settings, mailboxProfile, loading, hasLiveCredentials, loginWithGoogle, logout, disconnect, fetchCurrentUser]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

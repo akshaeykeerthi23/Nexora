@@ -9,33 +9,44 @@ export default {
     extend: {
       colors: {
         nexora: {
-          navy: '#0F172A',
-          'navy-light': '#1E293B',
-          'navy-dark': '#090D16',
-          electric: '#4F46E5',
-          'electric-hover': '#4338CA',
+          navy: '#090D18',
+          'navy-light': '#111827',
+          'navy-dark': '#050811',
+          electric: '#6D7CFF',
+          'electric-hover': '#5B6CFA',
           'electric-light': '#EEF2FF',
-          ivory: '#F8FAFC',
-          sidebar: '#F8F9FB',
+          violet: '#A78BFA',
+          cyan: '#38BDF8',
+          ivory: '#EEF2F9',
+          sidebar: '#F8FAFE',
           surface: '#FFFFFF',
           muted: '#64748B',
-          teal: '#059669',
-          border: '#E2E8F0',
-          'border-dark': '#222636',
-          'dark-bg': '#0B0D13',
-          'dark-sidebar': '#11131C',
-          'dark-surface': '#141722',
-          'dark-card': '#1B1F2E'
+          teal: '#10B981',
+          border: 'rgba(15, 23, 42, 0.09)',
+          'border-dark': 'rgba(255, 255, 255, 0.11)',
+          'dark-bg': '#070B14',
+          'dark-sidebar': '#0D1323',
+          'dark-surface': '#111827',
+          'dark-card': '#161F33'
         }
       },
       fontFamily: {
         sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        display: ['Plus Jakarta Sans', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+      },
+      borderRadius: {
+        glass: '18px',
+        'glass-lg': '22px',
       },
       boxShadow: {
-        'nexora-xs': '0 1px 2px rgba(15, 23, 42, 0.04)',
-        'nexora-sm': '0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04)',
-        'nexora-md': '0 4px 12px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04)',
-        'nexora-lg': '0 12px 28px rgba(15, 23, 42, 0.12), 0 4px 10px rgba(15, 23, 42, 0.04)'
+        'nexora-xs': '0 1px 2px rgba(15, 23, 42, 0.05)',
+        'nexora-sm': '0 4px 14px -2px rgba(15, 23, 42, 0.08)',
+        'nexora-md': '0 12px 32px -6px rgba(15, 23, 42, 0.14)',
+        'nexora-lg': '0 24px 56px -12px rgba(15, 23, 42, 0.25)',
+        'glass-glow': '0 0 0 1px rgba(113, 133, 255, 0.28), 0 12px 32px -8px rgba(113, 133, 255, 0.35)'
+      },
+      transitionTimingFunction: {
+        apple: 'cubic-bezier(0.22, 1, 0.36, 1)',
       }
     },
   },

@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { Star, Paperclip, Archive, Trash2, Mail, MailOpen, RotateCcw, Check } from 'lucide-react';
 import { formatEmailDate } from '../../utils/dateFormatter';
 import { useEmails } from '../../context/EmailContext';
+import { glassCx } from '../glass';
 
-export default function EmailItem({ email, isSelected, isChecked, onClick }) {
+const EmailItem = memo(function EmailItem({ email, isSelected, isChecked, onClick }) {
   const {
     currentFolder,
     toggleStar,
@@ -27,26 +28,36 @@ export default function EmailItem({ email, isSelected, isChecked, onClick }) {
 
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={onClick}
-      className={`group relative flex items-center gap-2.5 px-3 sm:px-4 py-2.5 border-b border-nexora-border dark:border-nexora-border-dark cursor-pointer transition-colors ${
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick();
+        }
+      }}
+      className={glassCx(
+        'group relative flex items-center gap-2.5 px-3.5 sm:px-4 py-3 cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexora-electric/70',
         isSelected
-          ? 'bg-indigo-50/90 dark:bg-indigo-500/15'
+          ? 'bg-nexora-electric/15 dark:bg-nexora-electric/20 shadow-[inset_3px_0_0_var(--accent-primary)]'
           : isChecked
-          ? 'bg-indigo-50/40 dark:bg-indigo-500/10'
+          ? 'bg-nexora-electric/10'
           : email.isUnread
-          ? 'bg-white dark:bg-nexora-dark-surface hover:bg-slate-50 dark:hover:bg-nexora-dark-card'
-          : 'bg-slate-50/40 dark:bg-nexora-dark-bg/50 hover:bg-slate-50 dark:hover:bg-nexora-dark-surface'
-      }`}
+          ? 'bg-white/45 dark:bg-white/[0.045] hover:bg-white/75 dark:hover:bg-white/[0.08]'
+          : 'bg-transparent hover:bg-white/50 dark:hover:bg-white/[0.055]'
+      )}
     >
       {/* Selection Checkbox */}
       <button
         type="button"
         onClick={(e) => toggleSelectId(email.id, e)}
-        className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 transition-colors ${
+        className={glassCx(
+          'w-4 h-4 rounded-md border flex items-center justify-center flex-shrink-0 transition-all',
           isChecked
-            ? 'bg-nexora-electric border-nexora-electric text-white'
-            : 'border-slate-300 dark:border-slate-600 hover:border-nexora-electric bg-white dark:bg-nexora-dark-card'
-        }`}
+            ? 'glass-btn-primary border-transparent text-white'
+            : 'border-[var(--glass-border)] hover:border-nexora-electric bg-white/50 dark:bg-white/[0.06]'
+        )}
         aria-label={isChecked ? 'Deselect email' : 'Select email'}
       >
         {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
@@ -57,78 +68,81 @@ export default function EmailItem({ email, isSelected, isChecked, onClick }) {
         <button
           type="button"
           onClick={(e) => toggleStar(email.id, e)}
-          className="p-1 rounded text-slate-300 dark:text-slate-600 hover:text-amber-400 transition-colors flex-shrink-0"
+          className="p-1 rounded-lg text-[var(--text-muted)] hover:text-amber-400 transition-colors flex-shrink-0"
           title={email.isStarred ? 'Remove star' : 'Star message'}
           aria-label={email.isStarred ? 'Remove star' : 'Star message'}
         >
           <Star
-            className={`w-3.5 h-3.5 ${
-              email.isStarred ? 'fill-amber-400 text-amber-400' : ''
-            }`}
+            className={glassCx(
+              'w-3.5 h-3.5',
+              email.isStarred && 'fill-amber-400 text-amber-400 drop-shadow-[0_0_6px_rgba(251,191,36,0.45)]'
+            )}
           />
         </button>
       )}
 
-      {/* Unread Dot */}
+      {/* Unread Luminous Dot */}
       <div className="w-2 flex-shrink-0 flex justify-center">
-        {email.isUnread && <span className="w-2 h-2 rounded-full bg-nexora-electric" />}
+        {email.isUnread && (
+          <span
+            className="w-2 h-2 rounded-full bg-nexora-electric shadow-[0_0_8px_rgba(113,133,255,0.85)]"
+            aria-label="Unread"
+          />
+        )}
       </div>
 
-      {/* Main Content (Responsive stack on mobile, inline on sm+) */}
+      {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-3">
-        {/* Sender / Draft label */}
-        <div className="sm:w-40 md:w-44 flex-shrink-0 truncate text-[13px]">
+        <div className="sm:w-36 md:w-40 flex-shrink-0 truncate text-[13px]">
           <span
             className={
               isDraft
-                ? 'text-red-600 dark:text-red-400 font-medium'
+                ? 'text-red-500 font-medium'
                 : email.isUnread
-                ? 'font-semibold text-slate-900 dark:text-white'
-                : 'font-normal text-slate-600 dark:text-slate-300'
+                ? 'font-semibold text-[var(--text-primary)]'
+                : 'font-normal text-[var(--text-secondary)]'
             }
           >
             {senderLabel}
           </span>
         </div>
 
-        {/* Subject + Snippet */}
         <div className="flex-1 min-w-0 flex items-baseline gap-1.5 text-[13px]">
           <span
-            className={`truncate ${
+            className={glassCx(
+              'truncate',
               email.isUnread
-                ? 'font-semibold text-slate-900 dark:text-white'
-                : 'font-normal text-slate-800 dark:text-slate-200'
-            }`}
+                ? 'font-semibold text-[var(--text-primary)]'
+                : 'font-normal text-[var(--text-secondary)]'
+            )}
           >
             {email.subject || '(No Subject)'}
           </span>
           {email.snippet && (
-            <span className="text-slate-400 dark:text-slate-500 font-normal text-xs truncate hidden md:inline">
+            <span className="text-[var(--text-muted)] font-normal text-xs truncate hidden md:inline">
               — {email.snippet}
             </span>
           )}
         </div>
       </div>
 
-      {/* Attachment Indicator */}
       {email.hasAttachments && (
-        <span className="flex-shrink-0 text-slate-400" title="Contains attachment">
+        <span className="flex-shrink-0 text-[var(--text-muted)]" title="Contains attachment">
           <Paperclip className="w-3.5 h-3.5" />
         </span>
       )}
 
-      {/* Timestamp (hidden on desktop hover when action bar shows) */}
-      <div className="flex-shrink-0 text-xs text-slate-400 dark:text-slate-500 tabular-nums w-14 text-right sm:group-hover:hidden">
+      <div className="flex-shrink-0 text-[11px] text-[var(--text-muted)] tabular-nums w-14 text-right sm:group-hover:hidden">
         {formatEmailDate(email.date)}
       </div>
 
-      {/* Quick Actions on Hover */}
-      <div className="hidden sm:group-hover:flex items-center gap-0.5 flex-shrink-0">
+      {/* Hover Quick Actions */}
+      <div className="hidden sm:group-hover:flex items-center gap-0.5 px-1 py-0.5 rounded-lg glass-surface flex-shrink-0">
         {isTrash ? (
           <button
             type="button"
             onClick={(e) => restoreEmail(email.id, e)}
-            className="p-1.5 rounded-md text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors"
+            className="p-1.5 rounded-md text-emerald-500 hover:bg-emerald-500/15 transition-colors"
             title="Restore to Inbox"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -139,7 +153,7 @@ export default function EmailItem({ email, isSelected, isChecked, onClick }) {
               <button
                 type="button"
                 onClick={(e) => archiveEmail(email.id, e)}
-                className="p-1.5 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-nexora-dark-card transition-colors"
+                className="p-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
                 title="Archive"
               >
                 <Archive className="w-3.5 h-3.5" />
@@ -149,7 +163,7 @@ export default function EmailItem({ email, isSelected, isChecked, onClick }) {
             <button
               type="button"
               onClick={(e) => trashEmail(email.id, e)}
-              className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+              className="p-1.5 rounded-md text-[var(--text-secondary)] hover:text-red-500 hover:bg-red-500/15 transition-colors"
               title={isDraft ? 'Delete draft' : 'Move to Trash'}
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -159,7 +173,7 @@ export default function EmailItem({ email, isSelected, isChecked, onClick }) {
               <button
                 type="button"
                 onClick={(e) => markRead(email.id, email.isUnread, e)}
-                className="p-1.5 rounded-md text-slate-400 hover:text-nexora-electric hover:bg-indigo-50 dark:hover:bg-indigo-500/15 transition-colors"
+                className="p-1.5 rounded-md text-[var(--text-secondary)] hover:text-nexora-electric hover:bg-nexora-electric/15 transition-colors"
                 title={email.isUnread ? 'Mark as read' : 'Mark as unread'}
               >
                 {email.isUnread ? <MailOpen className="w-3.5 h-3.5" /> : <Mail className="w-3.5 h-3.5" />}
@@ -170,4 +184,6 @@ export default function EmailItem({ email, isSelected, isChecked, onClick }) {
       </div>
     </div>
   );
-}
+});
+
+export default EmailItem;

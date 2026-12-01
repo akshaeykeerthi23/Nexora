@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, Suspense, lazy } from 'react';
 import {
   X,
   Minus,
@@ -22,8 +22,10 @@ import { useEmails } from '../../context/EmailContext';
 import { useToast } from '../../context/ToastContext';
 import emailService from '../../services/emailService';
 import { formatFileSize } from '../../utils/dateFormatter';
-import AIWritingPanel from '../ai/AIWritingPanel';
-import AISchedulePanel from '../ai/AISchedulePanel';
+import { GlassComposeWindow, GlassButton, glassCx } from '../glass';
+
+const AIWritingPanel = lazy(() => import('../ai/AIWritingPanel'));
+const AISchedulePanel = lazy(() => import('../ai/AISchedulePanel'));
 
 export default function ComposeModal() {
   const { isComposeOpen, closeCompose, composeData, loadEmails, fetchCounts } = useEmails();
@@ -161,7 +163,7 @@ export default function ComposeModal() {
       await emailService.sendEmail(formData);
       success('Message sent.');
       closeCompose();
-      loadEmails();
+      loadEmails(undefined, undefined, { force: true });
       fetchCounts();
     } catch (err) {
       error(err.message || 'Failed to send message.');
@@ -194,7 +196,7 @@ export default function ComposeModal() {
 
       success('Draft saved.');
       closeCompose();
-      loadEmails();
+      loadEmails(undefined, undefined, { force: true });
       fetchCounts();
     } catch (err) {
       error(err.message || 'Failed to save draft.');
@@ -208,7 +210,7 @@ export default function ComposeModal() {
       try {
         await emailService.deleteDraft(composeData.draftId);
         success('Draft discarded.');
-        loadEmails();
+        loadEmails(undefined, undefined, { force: true });
         fetchCounts();
       } catch {
         error('Failed to discard draft.');
@@ -218,26 +220,19 @@ export default function ComposeModal() {
     closeCompose();
   };
 
-  const containerSize = isMinimized
-    ? 'h-12 w-full sm:w-80 bottom-0 right-0 sm:right-6'
-    : isExpanded
-    ? 'inset-3 sm:inset-8 max-w-4xl mx-auto'
-    : 'bottom-0 right-0 sm:right-6 w-full sm:w-[580px] h-[100dvh] sm:h-[580px] sm:max-h-[85vh]';
-
   return (
-    <div
-      className={`fixed z-50 bg-white dark:bg-nexora-dark-surface sm:rounded-t-xl ${
-        isExpanded ? 'rounded-xl' : ''
-      } shadow-nexora-lg border border-nexora-border dark:border-nexora-border-dark overflow-hidden flex flex-col transition-all duration-200 ${containerSize}`}
-    >
-      {/* Top Bar */}
+    <GlassComposeWindow isMinimized={isMinimized} isExpanded={isExpanded}>
+      {/* Floating Header */}
       <div
         onClick={() => isMinimized && setIsMinimized(false)}
-        className="h-12 px-4 bg-slate-900 dark:bg-nexora-dark-sidebar text-white flex items-center justify-between flex-shrink-0 select-none"
+        className="h-12 px-4 border-b border-[var(--glass-border)] bg-white/30 dark:bg-white/[0.04] flex items-center justify-between flex-shrink-0 select-none"
       >
-        <span className="font-medium text-sm truncate pr-2">
-          {subject ? subject : composeData.draftId ? 'Edit Draft' : 'New Message'}
-        </span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="w-2 h-2 rounded-full bg-nexora-electric shadow-[0_0_8px_rgba(113,133,255,0.8)]" />
+          <span className="font-display font-semibold text-sm text-[var(--text-primary)] truncate pr-2">
+            {subject ? subject : composeData.draftId ? 'Edit Draft' : 'New Message'}
+          </span>
+        </div>
 
         <div className="flex items-center gap-1">
           <button
@@ -246,7 +241,7 @@ export default function ComposeModal() {
               e.stopPropagation();
               setIsMinimized(!isMinimized);
             }}
-            className="hidden sm:inline-flex p-1.5 rounded hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
+            className="hidden sm:inline-flex p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
             title={isMinimized ? 'Restore' : 'Minimize'}
           >
             <Minus className="w-3.5 h-3.5" />
@@ -258,7 +253,7 @@ export default function ComposeModal() {
               setIsMinimized(false);
               setIsExpanded(!isExpanded);
             }}
-            className="hidden sm:inline-flex p-1.5 rounded hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
+            className="hidden sm:inline-flex p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
             title={isExpanded ? 'Default size' : 'Expand'}
           >
             {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
@@ -269,8 +264,9 @@ export default function ComposeModal() {
               e.stopPropagation();
               closeCompose();
             }}
-            className="p-1.5 rounded hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
+            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
             title="Close"
+            aria-label="Close compose window"
           >
             <X className="w-4 h-4" />
           </button>
@@ -280,23 +276,23 @@ export default function ComposeModal() {
       {!isMinimized && (
         <form onSubmit={handleSend} className="flex-1 flex flex-col overflow-hidden">
           {/* Recipients & Subject */}
-          <div className="border-b border-nexora-border dark:border-nexora-border-dark divide-y divide-nexora-border/70 dark:divide-nexora-border-dark/70 text-sm">
-            <div className="flex items-center px-4 py-2 gap-2">
-              <label className="w-12 text-slate-400 font-medium text-xs">To</label>
+          <div className="border-b border-[var(--glass-border)] divide-y divide-[var(--glass-border)] text-sm">
+            <div className="flex items-center px-4 py-2.5 gap-2">
+              <label className="w-12 text-[var(--text-muted)] font-medium text-xs">To</label>
               <input
                 type="text"
                 required
                 value={to}
                 onChange={(e) => setTo(e.target.value)}
                 placeholder="recipient@domain.com"
-                className="flex-1 bg-transparent border-none focus:outline-none text-slate-900 dark:text-white placeholder:text-slate-400 text-sm"
+                className="flex-1 bg-transparent border-none focus:outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm"
               />
-              <div className="flex items-center gap-2 text-xs text-slate-400 font-medium">
+              <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] font-medium">
                 {!showCc && (
                   <button
                     type="button"
                     onClick={() => setShowCc(true)}
-                    className="hover:text-nexora-electric"
+                    className="hover:text-nexora-electric transition-colors"
                   >
                     Cc
                   </button>
@@ -305,7 +301,7 @@ export default function ComposeModal() {
                   <button
                     type="button"
                     onClick={() => setShowBcc(true)}
-                    className="hover:text-nexora-electric"
+                    className="hover:text-nexora-electric transition-colors"
                   >
                     Bcc
                   </button>
@@ -314,86 +310,73 @@ export default function ComposeModal() {
             </div>
 
             {showCc && (
-              <div className="flex items-center px-4 py-2 gap-2">
-                <label className="w-12 text-slate-400 font-medium text-xs">Cc</label>
+              <div className="flex items-center px-4 py-2.5 gap-2">
+                <label className="w-12 text-[var(--text-muted)] font-medium text-xs">Cc</label>
                 <input
                   type="text"
                   value={cc}
                   onChange={(e) => setCc(e.target.value)}
                   placeholder="Comma-separated emails"
-                  className="flex-1 bg-transparent border-none focus:outline-none text-slate-900 dark:text-white placeholder:text-slate-400 text-sm"
+                  className="flex-1 bg-transparent border-none focus:outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm"
                 />
               </div>
             )}
 
             {showBcc && (
-              <div className="flex items-center px-4 py-2 gap-2">
-                <label className="w-12 text-slate-400 font-medium text-xs">Bcc</label>
+              <div className="flex items-center px-4 py-2.5 gap-2">
+                <label className="w-12 text-[var(--text-muted)] font-medium text-xs">Bcc</label>
                 <input
                   type="text"
                   value={bcc}
                   onChange={(e) => setBcc(e.target.value)}
                   placeholder="Comma-separated emails"
-                  className="flex-1 bg-transparent border-none focus:outline-none text-slate-900 dark:text-white placeholder:text-slate-400 text-sm"
+                  className="flex-1 bg-transparent border-none focus:outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm"
                 />
               </div>
             )}
 
-            <div className="flex items-center px-4 py-2 gap-2">
-              <label className="w-12 text-slate-400 font-medium text-xs">Subject</label>
+            <div className="flex items-center px-4 py-2.5 gap-2">
+              <label className="w-12 text-[var(--text-muted)] font-medium text-xs">Subject</label>
               <input
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder="Subject"
-                className="flex-1 bg-transparent border-none focus:outline-none text-slate-900 dark:text-white placeholder:text-slate-400 text-sm font-medium"
+                className="flex-1 bg-transparent border-none focus:outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm font-medium"
               />
             </div>
           </div>
 
-          {/* Rich Text Formatting Toolbar */}
-          <div className="px-3 py-1.5 bg-slate-50 dark:bg-nexora-dark-card/60 border-b border-nexora-border dark:border-nexora-border-dark flex flex-wrap items-center gap-1 text-slate-500 dark:text-slate-400">
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                execCommand('bold');
-              }}
-              className="p-1.5 rounded hover:bg-white dark:hover:bg-nexora-dark-surface hover:text-slate-900 dark:hover:text-white transition-colors"
-              title="Bold"
-            >
-              <Bold className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                execCommand('italic');
-              }}
-              className="p-1.5 rounded hover:bg-white dark:hover:bg-nexora-dark-surface hover:text-slate-900 dark:hover:text-white transition-colors"
-              title="Italic"
-            >
-              <Italic className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                execCommand('underline');
-              }}
-              className="p-1.5 rounded hover:bg-white dark:hover:bg-nexora-dark-surface hover:text-slate-900 dark:hover:text-white transition-colors"
-              title="Underline"
-            >
-              <Underline className="w-3.5 h-3.5" />
-            </button>
-            <div className="h-3.5 w-px bg-nexora-border dark:border-nexora-border-dark mx-0.5" />
+          {/* Formatting Toolbar + Contextual AI Write */}
+          <div className="px-3 py-1.5 bg-white/30 dark:bg-white/[0.02] border-b border-[var(--glass-border)] flex flex-wrap items-center gap-1 text-[var(--text-secondary)]">
+            {[
+              { cmd: 'bold', icon: Bold, title: 'Bold' },
+              { cmd: 'italic', icon: Italic, title: 'Italic' },
+              { cmd: 'underline', icon: Underline, title: 'Underline' }
+            ].map((b) => (
+              <button
+                key={b.cmd}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  execCommand(b.cmd);
+                }}
+                className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 hover:text-[var(--text-primary)] transition-colors"
+                title={b.title}
+              >
+                <b.icon className="w-3.5 h-3.5" />
+              </button>
+            ))}
+
+            <div className="h-3.5 w-px bg-[var(--glass-border)] mx-0.5" />
+
             <button
               type="button"
               onMouseDown={(e) => {
                 e.preventDefault();
                 execCommand('insertUnorderedList');
               }}
-              className="p-1.5 rounded hover:bg-white dark:hover:bg-nexora-dark-surface hover:text-slate-900 dark:hover:text-white transition-colors"
+              className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 hover:text-[var(--text-primary)] transition-colors"
               title="Bulleted list"
             >
               <List className="w-3.5 h-3.5" />
@@ -404,7 +387,7 @@ export default function ComposeModal() {
                 e.preventDefault();
                 execCommand('insertOrderedList');
               }}
-              className="p-1.5 rounded hover:bg-white dark:hover:bg-nexora-dark-surface hover:text-slate-900 dark:hover:text-white transition-colors"
+              className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 hover:text-[var(--text-primary)] transition-colors"
               title="Numbered list"
             >
               <ListOrdered className="w-3.5 h-3.5" />
@@ -412,7 +395,7 @@ export default function ComposeModal() {
             <button
               type="button"
               onClick={() => setLinkInputOpen(!linkInputOpen)}
-              className="p-1.5 rounded hover:bg-white dark:hover:bg-nexora-dark-surface hover:text-slate-900 dark:hover:text-white transition-colors"
+              className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 hover:text-[var(--text-primary)] transition-colors"
               title="Insert link"
             >
               <LinkIcon className="w-3.5 h-3.5" />
@@ -423,7 +406,7 @@ export default function ComposeModal() {
                 e.preventDefault();
                 execCommand('removeFormat');
               }}
-              className="p-1.5 rounded hover:bg-white dark:hover:bg-nexora-dark-surface hover:text-slate-900 dark:hover:text-white transition-colors"
+              className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 hover:text-[var(--text-primary)] transition-colors"
               title="Clear formatting"
             >
               <RemoveFormatting className="w-3.5 h-3.5" />
@@ -436,12 +419,12 @@ export default function ComposeModal() {
                   setSchedulePanelOpen(false);
                   setAiPanelOpen((v) => !v);
                 }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                className={glassCx(
+                  'inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-medium transition-all',
                   aiPanelOpen
-                    ? 'bg-violet-600 text-white'
-                    : 'bg-violet-100 text-violet-700 hover:bg-violet-200 dark:bg-violet-500/20 dark:text-violet-300 dark:hover:bg-violet-500/30'
-                }`}
-                title="Write or rewrite with local Nexora AI"
+                    ? 'glass-btn-ai text-white'
+                    : 'glass-ai-accent text-nexora-electric dark:text-violet-300 hover:brightness-110'
+                )}
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>AI Write</span>
@@ -450,79 +433,92 @@ export default function ComposeModal() {
           </div>
 
           {aiPanelOpen && (
-            <AIWritingPanel
-              subject={subject}
-              bodyHtml={editorRef.current ? editorRef.current.innerHTML : bodyHtml}
-              onApplySubject={setSubject}
-              onApplyBodyHtml={applyBodyFromAI}
-              onClose={() => setAiPanelOpen(false)}
-            />
+            <Suspense
+              fallback={
+                <div className="px-4 py-3 text-xs text-[var(--text-muted)] border-b border-[var(--glass-border)]">
+                  Loading AI Writer...
+                </div>
+              }
+            >
+              <AIWritingPanel
+                subject={subject}
+                bodyHtml={editorRef.current ? editorRef.current.innerHTML : bodyHtml}
+                onApplySubject={setSubject}
+                onApplyBodyHtml={applyBodyFromAI}
+                onClose={() => setAiPanelOpen(false)}
+              />
+            </Suspense>
           )}
 
           {schedulePanelOpen && (
-            <div className="p-3 border-b border-nexora-border dark:border-nexora-border-dark max-h-72 overflow-y-auto bg-slate-50/70 dark:bg-nexora-dark-card/40 space-y-2">
-              <AISchedulePanel
-                initialDraft={{
-                  to,
-                  cc,
-                  bcc,
-                  subject,
-                  bodyHtml: editorRef.current ? editorRef.current.innerHTML : bodyHtml
-                }}
-                onScheduled={() => {
-                  setSchedulePanelOpen(false);
-                  closeCompose();
-                }}
-                onCancel={() => setSchedulePanelOpen(false)}
-              />
+            <div className="p-3 border-b border-[var(--glass-border)] max-h-72 overflow-y-auto bg-white/20 dark:bg-white/[0.02]">
+              <Suspense
+                fallback={<div className="text-xs text-[var(--text-muted)]">Loading scheduler...</div>}
+              >
+                <AISchedulePanel
+                  initialDraft={{
+                    to,
+                    cc,
+                    bcc,
+                    subject,
+                    bodyHtml: editorRef.current ? editorRef.current.innerHTML : bodyHtml
+                  }}
+                  onScheduled={() => {
+                    setSchedulePanelOpen(false);
+                    closeCompose();
+                  }}
+                  onCancel={() => setSchedulePanelOpen(false)}
+                />
+              </Suspense>
             </div>
           )}
 
           {linkInputOpen && (
-            <div className="px-4 py-2 bg-slate-50 dark:bg-nexora-dark-card border-b border-nexora-border dark:border-nexora-border-dark flex items-center gap-2">
+            <div className="px-4 py-2 border-b border-[var(--glass-border)] flex items-center gap-2 bg-white/25 dark:bg-white/[0.02]">
               <input
                 type="url"
                 value={linkUrl}
                 onChange={(e) => setLinkUrl(e.target.value)}
                 placeholder="https://example.com"
-                className="flex-1 px-2.5 py-1 rounded-md border border-nexora-border dark:border-nexora-border-dark bg-white dark:bg-nexora-dark-surface text-xs focus:outline-none focus:ring-1 focus:ring-nexora-electric"
+                className="flex-1 px-3 py-1.5 rounded-xl glass-surface text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-nexora-electric"
               />
-              <button
-                type="button"
-                onClick={handleInsertLink}
-                className="px-2.5 py-1 rounded-md bg-nexora-electric text-white text-xs font-medium"
-              >
+              <GlassButton variant="primary" size="xs" onClick={handleInsertLink}>
                 Add Link
-              </button>
+              </GlassButton>
             </div>
           )}
 
-          {/* ContentEditable Rich Text Body */}
+          {/* Rich Text Body */}
           <div className="flex-1 p-4 overflow-y-auto">
             <div
               ref={editorRef}
               contentEditable
               onInput={syncEditorContent}
               data-placeholder="Write your message..."
-              className="nexora-editor w-full min-h-full text-sm text-slate-900 dark:text-slate-100 leading-relaxed"
+              className="nexora-editor w-full min-h-full text-sm text-[var(--text-primary)] leading-relaxed"
             />
           </div>
 
           {/* Attachments Preview */}
           {attachments.length > 0 && (
-            <div className="px-4 py-2 border-t border-nexora-border dark:border-nexora-border-dark flex flex-wrap gap-2 max-h-24 overflow-y-auto bg-slate-50/70 dark:bg-nexora-dark-card/40">
+            <div className="px-4 py-2 border-t border-[var(--glass-border)] flex flex-wrap gap-2 max-h-24 overflow-y-auto bg-white/20 dark:bg-white/[0.02]">
               {attachments.map((file, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-nexora-dark-surface border border-nexora-border dark:border-nexora-border-dark text-xs"
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl glass-surface text-xs"
                 >
                   <Paperclip className="w-3 h-3 text-nexora-electric" />
-                  <span className="truncate max-w-[150px] font-medium">{file.name}</span>
-                  <span className="text-[11px] text-slate-400">({formatFileSize(file.size)})</span>
+                  <span className="truncate max-w-[150px] font-medium text-[var(--text-primary)]">
+                    {file.name}
+                  </span>
+                  <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                    ({formatFileSize(file.size)})
+                  </span>
                   <button
                     type="button"
                     onClick={() => removeAttachment(idx)}
-                    className="text-slate-400 hover:text-red-500 ml-0.5"
+                    className="text-[var(--text-muted)] hover:text-red-500 ml-0.5"
+                    aria-label="Remove attachment"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -532,64 +528,51 @@ export default function ComposeModal() {
           )}
 
           {/* Footer Actions */}
-          <div className="px-4 py-3 border-t border-nexora-border dark:border-nexora-border-dark flex items-center justify-between bg-white dark:bg-nexora-dark-surface">
+          <div className="px-4 py-3 border-t border-[var(--glass-border)] flex items-center justify-between bg-white/25 dark:bg-white/[0.02]">
             <div className="flex items-center gap-2">
-              <button
-                type="submit"
-                disabled={sending}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-nexora-electric hover:bg-nexora-electric-hover text-white font-medium text-sm disabled:opacity-50 transition-colors shadow-nexora-xs"
-              >
+              <GlassButton type="submit" variant="primary" size="sm" disabled={sending}>
                 <Send className="w-3.5 h-3.5" />
                 <span>{sending ? 'Sending...' : 'Send'}</span>
-              </button>
+              </GlassButton>
 
               <label
-                className="p-2 rounded-lg border border-nexora-border dark:border-nexora-border-dark text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-nexora-dark-card cursor-pointer transition-colors"
+                className="p-2 rounded-xl glass-surface text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
                 title="Attach files (max 15MB)"
               >
                 <Paperclip className="w-4 h-4" />
                 <input type="file" multiple onChange={handleFileChange} className="hidden" />
               </label>
 
-              <button
-                type="button"
-                onClick={handleSaveDraft}
-                disabled={savingDraft}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-nexora-border dark:border-nexora-border-dark text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-nexora-dark-card text-xs font-medium transition-colors"
-                title="Save draft"
-              >
+              <GlassButton size="sm" onClick={handleSaveDraft} disabled={savingDraft}>
                 <Save className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{savingDraft ? 'Saving...' : 'Save draft'}</span>
-              </button>
+                <span className="hidden sm:inline">{savingDraft ? 'Saving...' : 'Draft'}</span>
+              </GlassButton>
 
-              <button
-                type="button"
+              <GlassButton
+                size="sm"
+                variant={schedulePanelOpen ? 'ai' : 'glass'}
                 onClick={() => {
                   setAiPanelOpen(false);
                   setSchedulePanelOpen((v) => !v);
                 }}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium transition-colors ${
-                  schedulePanelOpen
-                    ? 'border-violet-500 bg-violet-50 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300'
-                    : 'border-nexora-border dark:border-nexora-border-dark text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-nexora-dark-card'
-                }`}
               >
                 <CalendarClock className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Schedule</span>
-              </button>
+              </GlassButton>
             </div>
 
             <button
               type="button"
               onClick={handleDiscard}
-              className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+              className="p-2 rounded-xl text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
               title="Discard"
+              aria-label="Discard draft"
             >
               <Trash2 className="w-4 h-4" />
             </button>
           </div>
         </form>
       )}
-    </div>
+    </GlassComposeWindow>
   );
 }

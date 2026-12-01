@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, Suspense, lazy } from 'react';
 import {
   CalendarClock,
   RefreshCw,
@@ -19,14 +19,23 @@ import { useToast } from '../context/ToastContext';
 import { formatScheduledDateTime } from '../services/ai/nlDateParser';
 import { plainTextToSafeHtml } from '../services/ai/aiWritingService';
 import SanitizedEmailBody from '../components/email/SanitizedEmailBody';
-import AISchedulePanel from '../components/ai/AISchedulePanel';
+import {
+  GlassCard,
+  GlassPanel,
+  GlassButton,
+  GlassInput,
+  GlassTextarea,
+  glassCx
+} from '../components/glass';
+
+const AISchedulePanel = lazy(() => import('../components/ai/AISchedulePanel'));
 
 const STATUS_BADGES = {
-  Scheduled: 'bg-indigo-50 text-nexora-electric dark:bg-indigo-500/15 dark:text-indigo-300',
-  Processing: 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
-  Sent: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400',
-  Failed: 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-400',
-  Cancelled: 'bg-slate-100 text-slate-600 dark:bg-nexora-dark-card dark:text-slate-400'
+  Scheduled: 'bg-nexora-electric/15 text-nexora-electric dark:text-indigo-300 border border-nexora-electric/25',
+  Processing: 'bg-nexora-violet/15 text-nexora-violet border border-nexora-violet/25',
+  Sent: 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/25',
+  Failed: 'bg-red-500/15 text-red-500 border border-red-500/25',
+  Cancelled: 'bg-slate-500/15 text-[var(--text-muted)] border border-[var(--glass-border)]'
 };
 
 export default function ScheduledEmailsPage() {
@@ -160,75 +169,89 @@ export default function ScheduledEmailsPage() {
     }
   };
 
+  // Group scheduled emails by local date for clean timeline presentation
+  const groupedTimeline = useMemo(() => {
+    const groups = new Map();
+    for (const item of items) {
+      const fmt = formatScheduledDateTime(item.scheduledAt, item.timezone || 'UTC');
+      const key = fmt.dateLabel || 'Scheduled';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({ item, formatted: fmt });
+    }
+    return Array.from(groups.entries());
+  }, [items]);
+
   return (
-    <div className="h-full overflow-y-auto p-4 sm:p-6 lg:p-8 bg-nexora-ivory dark:bg-nexora-dark-bg">
-      <div className="max-w-5xl mx-auto space-y-5 pb-10">
+    <div className="h-full overflow-y-auto p-4 sm:p-6 lg:p-8">
+      <div className="max-w-5xl mx-auto space-y-5 pb-10 animate-glass-enter">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-              <CalendarClock className="w-5 h-5 text-nexora-electric" />
+            <h1 className="text-xl sm:text-2xl font-display font-bold tracking-tight text-[var(--text-primary)] flex items-center gap-2.5">
+              <span className="w-9 h-9 rounded-2xl glass-ai-accent flex items-center justify-center text-nexora-electric">
+                <CalendarClock className="w-5 h-5" />
+              </span>
               <span>Scheduled</span>
             </h1>
             {storageMode === 'session' && (
-              <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
-                Running in active-session memory mode (configure MONGODB_URI to persist across Render restarts).
+              <p className="text-xs text-amber-500 mt-1">
+                Active-session memory mode (configure MONGODB_URI to persist across Render restarts).
               </p>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleProcessDueNow}
-              disabled={processingNow}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-nexora-border dark:border-nexora-border-dark bg-white dark:bg-nexora-dark-surface text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-nexora-dark-card disabled:opacity-50"
-            >
+            <GlassButton size="sm" onClick={handleProcessDueNow} disabled={processingNow}>
               <Send className="w-3.5 h-3.5" />
               <span>{processingNow ? 'Checking...' : 'Check Due'}</span>
-            </button>
-            <button
-              type="button"
+            </GlassButton>
+
+            <GlassButton
+              variant="primary"
+              size="sm"
               onClick={() => setShowNewScheduler(!showNewScheduler)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-nexora-electric hover:bg-nexora-electric-hover text-white text-xs font-medium shadow-nexora-xs"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Schedule</span>
-            </button>
+            </GlassButton>
+
             <button
               type="button"
               onClick={loadScheduled}
               disabled={loading}
-              className="p-2 rounded-lg border border-nexora-border dark:border-nexora-border-dark bg-white dark:bg-nexora-dark-surface text-slate-500 hover:text-slate-900 dark:hover:text-white"
+              className="p-2 rounded-xl glass-surface text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               aria-label="Refresh"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={glassCx('w-4 h-4', loading && 'animate-spin')} />
             </button>
           </div>
         </div>
 
         {showNewScheduler && (
-          <AISchedulePanel
-            onScheduled={() => {
-              setShowNewScheduler(false);
-              loadScheduled();
-            }}
-            onCancel={() => setShowNewScheduler(false)}
-          />
+          <Suspense fallback={<div className="text-xs text-[var(--text-muted)]">Loading scheduler...</div>}>
+            <AISchedulePanel
+              onScheduled={() => {
+                setShowNewScheduler(false);
+                loadScheduled();
+              }}
+              onCancel={() => setShowNewScheduler(false)}
+            />
+          </Suspense>
         )}
 
-        {/* Filter Tabs */}
+        {/* Filter Pills */}
         <div className="flex flex-wrap gap-1.5">
           {['all', 'Scheduled', 'Sent', 'Failed', 'Cancelled'].map((status) => (
             <button
               key={status}
               type="button"
               onClick={() => setStatusFilter(status)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+              className={glassCx(
+                'px-3.5 py-1.5 rounded-full text-xs font-medium transition-all',
                 statusFilter === status
-                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                  : 'bg-white dark:bg-nexora-dark-surface border border-nexora-border dark:border-nexora-border-dark text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-nexora-dark-card'
-              }`}
+                  ? 'glass-btn-primary text-white'
+                  : 'glass-surface text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              )}
             >
               {status === 'all' ? 'All' : status}
               {status !== 'all' && summary[status] !== undefined && ` (${summary[status]})`}
@@ -236,228 +259,217 @@ export default function ScheduledEmailsPage() {
           ))}
         </div>
 
-        {/* Edit Form */}
+        {/* Edit Panel */}
         {editingItem && (
-          <form
-            onSubmit={handleSaveEdit}
-            className="p-5 rounded-xl bg-white dark:bg-nexora-dark-surface border border-nexora-electric/50 shadow-nexora-sm space-y-3"
-          >
+          <GlassCard as="form" onSubmit={handleSaveEdit} className="border-nexora-electric/45 space-y-3 animate-glass-enter">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              <h2 className="text-sm font-display font-semibold text-[var(--text-primary)]">
                 Edit Scheduled Email
               </h2>
               <button
                 type="button"
                 onClick={() => setEditingItem(null)}
-                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <input
+              <GlassInput
                 type="text"
                 required
                 value={editForm.recipient}
                 onChange={(e) => setEditForm((p) => ({ ...p, recipient: e.target.value }))}
                 placeholder="Recipient"
-                className="w-full px-3 py-2 rounded-lg bg-nexora-ivory dark:bg-nexora-dark-card border border-nexora-border dark:border-nexora-border-dark text-slate-900 dark:text-white"
               />
-              <input
+              <GlassInput
                 type="text"
                 value={editForm.subject}
                 onChange={(e) => setEditForm((p) => ({ ...p, subject: e.target.value }))}
                 placeholder="Subject"
-                className="w-full px-3 py-2 rounded-lg bg-nexora-ivory dark:bg-nexora-dark-card border border-nexora-border dark:border-nexora-border-dark text-slate-900 dark:text-white"
               />
             </div>
 
-            <textarea
+            <GlassTextarea
               rows={4}
               value={editForm.bodyText}
               onChange={(e) => setEditForm((p) => ({ ...p, bodyText: e.target.value }))}
-              className="w-full p-3 rounded-lg bg-nexora-ivory dark:bg-nexora-dark-card border border-nexora-border dark:border-nexora-border-dark text-xs text-slate-900 dark:text-white"
             />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <input
+              <GlassInput
                 type="date"
                 required
                 value={editForm.localDate}
                 onChange={(e) => setEditForm((p) => ({ ...p, localDate: e.target.value }))}
-                className="w-full px-3 py-2 rounded-lg bg-nexora-ivory dark:bg-nexora-dark-card border border-nexora-border dark:border-nexora-border-dark text-slate-900 dark:text-white"
               />
-              <input
+              <GlassInput
                 type="time"
                 required
                 value={editForm.localTime}
                 onChange={(e) => setEditForm((p) => ({ ...p, localTime: e.target.value }))}
-                className="w-full px-3 py-2 rounded-lg bg-nexora-ivory dark:bg-nexora-dark-card border border-nexora-border dark:border-nexora-border-dark text-slate-900 dark:text-white"
               />
-              <input
+              <GlassInput
                 type="text"
                 required
                 value={editForm.timezone}
                 onChange={(e) => setEditForm((p) => ({ ...p, timezone: e.target.value }))}
-                className="w-full px-3 py-2 rounded-lg bg-nexora-ivory dark:bg-nexora-dark-card border border-nexora-border dark:border-nexora-border-dark text-slate-900 dark:text-white"
               />
             </div>
 
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditingItem(null)}
-                className="px-3 py-1.5 rounded-lg border border-nexora-border dark:border-nexora-border-dark text-xs text-slate-600 dark:text-slate-300"
-              >
+              <GlassButton size="xs" onClick={() => setEditingItem(null)}>
                 Cancel
-              </button>
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-nexora-electric hover:bg-nexora-electric-hover text-white text-xs font-medium"
-              >
+              </GlassButton>
+              <GlassButton type="submit" variant="primary" size="sm">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Save</span>
-              </button>
+              </GlassButton>
             </div>
-          </form>
+          </GlassCard>
         )}
 
         {/* Preview Drawer */}
         {viewingItem && (
-          <div className="p-5 rounded-xl bg-white dark:bg-nexora-dark-surface border border-nexora-border dark:border-nexora-border-dark shadow-nexora-sm space-y-3">
+          <GlassCard className="space-y-3 animate-glass-enter">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                <h3 className="text-sm font-display font-bold text-[var(--text-primary)]">
                   {viewingItem.subject || '(No Subject)'}
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[var(--text-muted)]">
                   To: {viewingItem.recipient} &bull; {viewingItem.status}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setViewingItem(null)}
-                className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <SanitizedEmailBody bodyHtml={viewingItem.body} />
+          </GlassCard>
+        )}
+
+        {/* Timeline List */}
+        {loading ? (
+          <GlassPanel className="p-8 text-center text-xs text-[var(--text-muted)]">
+            Loading...
+          </GlassPanel>
+        ) : items.length === 0 ? (
+          <GlassPanel className="p-10 text-center space-y-2">
+            <CalendarClock className="w-8 h-8 text-[var(--text-muted)] mx-auto opacity-60" />
+            <p className="text-sm font-display font-semibold text-[var(--text-primary)]">
+              No scheduled emails
+            </p>
+          </GlassPanel>
+        ) : (
+          <div className="space-y-4">
+            {groupedTimeline.map(([dateLabel, groupItems]) => (
+              <div key={dateLabel} className="space-y-2">
+                <div className="px-1 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-nexora-electric" />
+                  <h3 className="text-xs font-display font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    {dateLabel}
+                  </h3>
+                </div>
+
+                <GlassPanel intensity="subtle" className="overflow-hidden divide-y divide-[var(--glass-border)]">
+                  {groupItems.map(({ item, formatted }) => {
+                    const canModify = item.status === 'Scheduled' || item.status === 'Failed';
+                    const canDelete = item.status !== 'Processing';
+
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/40 dark:hover:bg-white/[0.04] transition-colors"
+                      >
+                        <div className="min-w-0 space-y-1 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={glassCx(
+                                'px-2.5 py-0.5 rounded-full text-[11px] font-semibold',
+                                STATUS_BADGES[item.status] || STATUS_BADGES.Scheduled
+                              )}
+                            >
+                              {item.status}
+                            </span>
+                            <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                              To: {item.recipient}
+                            </span>
+                          </div>
+
+                          <p className="text-sm font-medium text-[var(--text-primary)] truncate">
+                            {item.subject || '(No Subject)'}
+                          </p>
+
+                          <div className="flex flex-wrap items-center gap-x-3 text-xs text-[var(--text-muted)] tabular-nums">
+                            <span>
+                              {formatted.timeLabel} ({item.timezone})
+                            </span>
+                            {item.sentAt && (
+                              <span className="text-emerald-500">
+                                Sent {formatScheduledDateTime(item.sentAt, item.timezone).timeLabel}
+                              </span>
+                            )}
+                          </div>
+
+                          {item.errorDetails && item.status !== 'Sent' && (
+                            <p className="text-[11px] text-amber-500 flex items-center gap-1">
+                              <AlertTriangle className="w-3 h-3 flex-shrink-0" />
+                              <span>{item.errorDetails}</span>
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+                          <GlassButton size="xs" onClick={() => setViewingItem(item)}>
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>View</span>
+                          </GlassButton>
+
+                          {canModify && (
+                            <>
+                              <GlassButton size="xs" onClick={() => startEdit(item)}>
+                                <Edit3 className="w-3.5 h-3.5" />
+                                <span>Edit</span>
+                              </GlassButton>
+
+                              <GlassButton
+                                size="xs"
+                                className="text-amber-500 border-amber-500/25 hover:bg-amber-500/10"
+                                onClick={() => handleCancel(item.id)}
+                              >
+                                <Ban className="w-3.5 h-3.5" />
+                                <span>Cancel</span>
+                              </GlassButton>
+                            </>
+                          )}
+
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(item.id)}
+                              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                              aria-label="Delete"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </GlassPanel>
+              </div>
+            ))}
           </div>
         )}
 
-        {/* List */}
-        <div className="rounded-xl bg-white dark:bg-nexora-dark-surface border border-nexora-border dark:border-nexora-border-dark shadow-nexora-xs overflow-hidden">
-          {loading ? (
-            <div className="p-8 text-center text-xs text-slate-400">Loading...</div>
-          ) : items.length === 0 ? (
-            <div className="p-10 text-center space-y-1.5">
-              <CalendarClock className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
-              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                No scheduled emails
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-nexora-border dark:divide-nexora-border-dark">
-              {items.map((item) => {
-                const formatted = formatScheduledDateTime(item.scheduledAt, item.timezone || 'UTC');
-                const canModify = item.status === 'Scheduled' || item.status === 'Failed';
-                const canDelete = item.status !== 'Processing';
-
-                return (
-                  <div
-                    key={item.id}
-                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-nexora-dark-card/50 transition-colors"
-                  >
-                    <div className="min-w-0 space-y-1 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                            STATUS_BADGES[item.status] || STATUS_BADGES.Scheduled
-                          }`}
-                        >
-                          {item.status}
-                        </span>
-                        <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                          To: {item.recipient}
-                        </span>
-                      </div>
-
-                      <p className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">
-                        {item.subject || '(No Subject)'}
-                      </p>
-
-                      <div className="flex flex-wrap items-center gap-x-3 text-xs text-slate-500 dark:text-slate-400">
-                        <span>
-                          {formatted.dateLabel} &bull; {formatted.timeLabel} ({item.timezone})
-                        </span>
-                        {item.sentAt && (
-                          <span className="text-emerald-600 dark:text-emerald-400">
-                            Sent {formatScheduledDateTime(item.sentAt, item.timezone).timeLabel}
-                          </span>
-                        )}
-                      </div>
-
-                      {item.errorDetails && item.status !== 'Sent' && (
-                        <p className="text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-1">
-                          <AlertTriangle className="w-3 h-3 flex-shrink-0" />
-                          <span>{item.errorDetails}</span>
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setViewingItem(item)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-nexora-border dark:border-nexora-border-dark text-xs text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-nexora-dark-card"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>View</span>
-                      </button>
-
-                      {canModify && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => startEdit(item)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-nexora-border dark:border-nexora-border-dark text-xs text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-nexora-dark-card"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>Edit</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleCancel(item.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800/50 text-xs text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30"
-                          >
-                            <Ban className="w-3.5 h-3.5" />
-                            <span>Cancel</span>
-                          </button>
-                        </>
-                      )}
-
-                      {canDelete && (
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(item.id)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
-                          aria-label="Delete"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <p className="text-[11px] text-slate-400 dark:text-slate-500">
+        <p className="text-[11px] text-[var(--text-muted)]">
           Free-tier note: Render Free Web Services sleep on inactivity and GitHub Actions cron runs every ~15 minutes, so scheduled sends are best-effort.
         </p>
       </div>
