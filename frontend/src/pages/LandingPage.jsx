@@ -1,20 +1,12 @@
 import React, { useEffect } from 'react';
-import {
-  Mail,
-  ArrowRight,
-  Sun,
-  Moon,
-  Sparkles,
-  CalendarClock,
-  Lock,
-  Zap
-} from 'lucide-react';
+import { Mail, ArrowRight, Sun, Moon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { GlassPanel, GlassButton } from '../components/glass';
+import PaperRocketsCanvas from '../components/glass/PaperRocketsCanvas';
 
-function GoogleLogo({ className = 'w-4 h-4' }) {
+function GoogleLogo({ className = 'w-5 h-5' }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
       <path
@@ -37,13 +29,6 @@ function GoogleLogo({ className = 'w-4 h-4' }) {
   );
 }
 
-const CAPABILITIES = [
-  { label: 'Gmail Sync', icon: Zap },
-  { label: 'Local AI', icon: Sparkles },
-  { label: 'Scheduled Send', icon: CalendarClock },
-  { label: 'Encrypted OAuth', icon: Lock }
-];
-
 export default function LandingPage() {
   const { user, loginWithGoogle, logout, loading, isAuthenticated } = useAuth();
   const { isDark, toggleTheme } = useTheme();
@@ -59,9 +44,12 @@ export default function LandingPage() {
   }, [location.search]);
 
   return (
-    <div className="nexora-ambient-bg min-h-screen flex flex-col">
+    <div className="nexora-ambient-bg relative min-h-screen flex flex-col overflow-hidden">
+      {/* Interactive Flying Paper Rockets */}
+      <PaperRocketsCanvas />
+
       {/* Top Floating Bar */}
-      <div className="sticky top-0 z-30 px-4 sm:px-8 pt-3 sm:pt-4">
+      <div className="sticky top-0 z-20 px-4 sm:px-8 pt-3 sm:pt-4">
         <GlassPanel
           as="header"
           className="max-w-5xl mx-auto h-14 px-4 sm:px-5 flex items-center justify-between gap-3 rounded-[20px]"
@@ -108,27 +96,27 @@ export default function LandingPage() {
       </div>
 
       {/* Centered Hero / Primary Sign-In Stage */}
-      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 py-10">
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-10">
         <GlassPanel
           intensity="strong"
-          className="max-w-xl w-full rounded-[26px] p-7 sm:p-10 text-center space-y-6 animate-glass-enter"
+          className="max-w-lg w-full rounded-[28px] p-8 sm:p-11 text-center space-y-6 animate-glass-enter"
         >
-          <div className="w-14 h-14 rounded-2xl glass-surface flex items-center justify-center mx-auto">
-            <img src="/nexora-icon.png" alt="Nexora Mail" className="w-9 h-9 object-contain" />
+          <div className="w-16 h-16 rounded-2xl glass-surface flex items-center justify-center mx-auto shadow-nexora-sm">
+            <img src="/nexora-icon.png" alt="Nexora Mail" className="w-10 h-10 object-contain" />
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             <h1 className="text-3xl sm:text-4xl font-display font-bold tracking-tight leading-[1.12] text-[var(--text-primary)]">
-              A faster, private workspace for Gmail.
+              Email that feels light again.
             </h1>
 
             <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-md mx-auto leading-relaxed">
-              Read, send, organize, and schedule your Gmail messages with on-device browser AI—without storing your inbox or sharing data.
+              Nexora brings a calm, focused space to your daily Gmail. Read what matters without the clutter, shape thoughtful replies in seconds, and time important notes to send when the moment is right—while keeping your letters strictly yours.
             </p>
           </div>
 
-          {/* Primary Google Sign-In Priority Action */}
-          <div className="pt-1 flex flex-col items-center gap-3">
+          {/* Primary Google Login Priority */}
+          <div className="pt-2 flex flex-col items-center gap-3">
             {isAuthenticated ? (
               <GlassButton
                 variant="primary"
@@ -145,36 +133,19 @@ export default function LandingPage() {
                 type="button"
                 onClick={loginWithGoogle}
                 disabled={loading}
-                className="w-full sm:w-auto min-w-[260px] inline-flex items-center justify-center gap-3 px-7 py-3.5 rounded-2xl bg-white text-slate-900 dark:bg-white dark:text-slate-900 font-semibold text-sm sm:text-base shadow-[0_12px_32px_-8px_rgba(79,99,255,0.45)] ring-1 ring-black/10 hover:scale-[1.015] active:scale-[0.985] transition-all duration-150 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nexora-electric"
+                className="w-full sm:w-auto min-w-[270px] inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-white text-slate-900 font-semibold text-base shadow-[0_14px_34px_-8px_rgba(79,99,255,0.48)] ring-1 ring-black/10 hover:scale-[1.02] active:scale-[0.985] transition-all duration-150 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nexora-electric"
               >
                 <GoogleLogo className="w-5 h-5" />
                 <span>Continue with Google</span>
                 <ArrowRight className="w-4 h-4 text-slate-500" />
               </button>
             )}
-
-            <p className="text-[11px] text-[var(--text-muted)]">
-              Google OAuth 2.0 &bull; Grants access only to manage your Gmail mailbox
-            </p>
-          </div>
-
-          {/* Feature Pills (Labels Only) */}
-          <div className="pt-4 border-t border-[var(--glass-border)] flex flex-wrap items-center justify-center gap-2">
-            {CAPABILITIES.map((cap) => (
-              <span
-                key={cap.label}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-surface text-xs font-medium text-[var(--text-secondary)]"
-              >
-                <cap.icon className="w-3.5 h-3.5 text-nexora-electric" />
-                <span>{cap.label}</span>
-              </span>
-            ))}
           </div>
         </GlassPanel>
       </main>
 
       {/* Minimal Footer */}
-      <footer className="py-5 px-6 text-center text-xs text-[var(--text-muted)] flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-6">
+      <footer className="relative z-10 py-5 px-6 text-center text-xs text-[var(--text-muted)] flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-6">
         <p>&copy; {new Date().getFullYear()} NEXORA MAIL</p>
         <div className="flex items-center gap-4">
           <Link to="/privacy" className="hover:text-[var(--text-primary)] underline">

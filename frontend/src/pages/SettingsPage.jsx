@@ -1,12 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import {
-  CheckCircle2,
   Sun,
   Moon,
   Monitor,
   Save,
   LogOut,
-  Lock,
   Mail,
   Bell,
   Sliders,
@@ -117,7 +115,7 @@ export default function SettingsPage() {
             Settings
           </h1>
           <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-1">
-            Connected Gmail mailbox, workspace appearance, local WebGPU AI, and account security.
+            Connected mailbox, appearance, writing assistant, and preferences.
           </p>
         </div>
 
@@ -132,7 +130,7 @@ export default function SettingsPage() {
                 <h2 className="text-sm font-display font-semibold text-[var(--text-primary)]">
                   Account & Connected Mailbox
                 </h2>
-                <p className="text-xs text-[var(--text-muted)]">Gmail API v1 &bull; OAuth 2.0</p>
+                <p className="text-xs text-[var(--text-muted)]">Google Mail</p>
               </div>
             </div>
 
@@ -171,6 +169,10 @@ export default function SettingsPage() {
             <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
               <GlassButton variant="primary" size="sm" onClick={loginWithGoogle}>
                 Switch Account
+              </GlassButton>
+              <GlassButton size="sm" onClick={logout}>
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign Out</span>
               </GlassButton>
               <GlassButton variant="danger" size="sm" onClick={disconnect}>
                 Disconnect
@@ -446,51 +448,6 @@ export default function SettingsPage() {
           </div>
         </GlassCard>
 
-        {/* 5. Security */}
-        <GlassCard as="section" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
-                <Lock className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 className="text-sm font-display font-semibold text-[var(--text-primary)]">
-                  Security
-                </h2>
-                <p className="text-xs text-[var(--text-muted)]">
-                  Active OAuth scopes and server-side protection
-                </p>
-              </div>
-            </div>
-
-            <GlassButton size="xs" onClick={logout}>
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
-            </GlassButton>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="p-3.5 rounded-2xl glass-surface space-y-1">
-              <div className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                <span>Least-Privilege OAuth Scope</span>
-              </div>
-              <p className="text-[var(--text-muted)] font-mono text-[11px] break-all">
-                https://www.googleapis.com/auth/gmail.modify
-              </p>
-            </div>
-
-            <div className="p-3.5 rounded-2xl glass-surface space-y-1">
-              <div className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                <span>AES-256-GCM & HTTP-Only Sessions</span>
-              </div>
-              <p className="text-[var(--text-muted)] text-[11px]">
-                Tokens are encrypted server-side; attachments stream through memory only.
-              </p>
-            </div>
-          </div>
-        </GlassCard>
       </div>
     </div>
   );
