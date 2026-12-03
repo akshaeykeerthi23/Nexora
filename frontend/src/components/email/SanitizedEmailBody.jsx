@@ -11,7 +11,7 @@ export default function SanitizedEmailBody({ bodyHtml, bodyText }) {
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
-      return `<div style="white-space: pre-wrap; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a;">${escaped}</div>`;
+      return `<div style="white-space: pre-wrap; font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a;">${escaped}</div>`;
     }
     return '<p style="color:#64748b;font-style:italic;">This email has no text content.</p>';
   }, [bodyHtml, bodyText]);

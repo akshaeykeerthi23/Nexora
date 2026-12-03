@@ -98,8 +98,8 @@ export default function LandingPage() {
       {/* Centered Hero / Primary Sign-In Stage */}
       <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-10">
         <GlassPanel
-          intensity="strong"
-          className="max-w-lg w-full rounded-[28px] p-8 sm:p-11 text-center space-y-6 animate-glass-enter"
+          intensity="medium"
+          className="max-w-lg w-full rounded-[28px] p-8 sm:p-11 text-center space-y-6 animate-glass-enter will-change-transform"
         >
           <div className="w-16 h-16 rounded-2xl glass-surface flex items-center justify-center mx-auto shadow-nexora-sm">
             <img src="/nexora-icon.png" alt="Nexora Mail" className="w-10 h-10 object-contain" />
