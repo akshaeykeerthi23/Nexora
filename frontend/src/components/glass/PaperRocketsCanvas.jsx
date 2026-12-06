@@ -1,9 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import { useTheme } from '../../context/ThemeContext';
 
-const AMBIENT_COUNT = 14;
-const MAX_ROCKETS = 30;
-const TRAIL_LEN = 16;
+const AMBIENT_COUNT = 12;
+const BURST_POOL = 10;
+const TOTAL_ROCKETS = AMBIENT_COUNT + BURST_POOL;
+const RIPPLE_POOL = 5;
+
+const ORIGIN_X = 41;
+const ORIGIN_Y = 16;
 
 function rand(min, max) {
   return min + Math.random() * (max - min);
@@ -15,296 +19,214 @@ function normalizeAngle(a) {
   return a;
 }
 
-/**
- * Pre-renders a crisp origami paper rocket sprite once per theme so every
- * animation frame only blits a single cached bitmap via drawImage.
- */
-function buildRocketSprite(isDark) {
-  const size = 96;
-  const off = document.createElement('canvas');
-  off.width = size;
-  off.height = size;
-  const c = off.getContext('2d');
-  if (!c) return off;
-
-  const s = 34;
-  c.translate(size / 2, size / 2);
-
-  // Upper bright wing
-  c.beginPath();
-  c.moveTo(s, 0);
-  c.lineTo(-s * 0.85, -s * 0.64);
-  c.lineTo(-s * 0.36, 0);
-  c.closePath();
-  c.fillStyle = isDark ? 'rgba(248, 250, 252, 0.96)' : 'rgba(255, 255, 255, 0.98)';
-  c.fill();
-
-  // Lower tinted wing
-  c.beginPath();
-  c.moveTo(s, 0);
-  c.lineTo(-s * 0.36, 0);
-  c.lineTo(-s * 0.85, s * 0.64);
-  c.closePath();
-  c.fillStyle = isDark ? 'rgba(139, 157, 255, 0.86)' : 'rgba(129, 140, 248, 0.84)';
-  c.fill();
-
-  // Center fold keel
-  c.beginPath();
-  c.moveTo(s, 0);
-  c.lineTo(-s * 0.36, 0);
-  c.lineTo(-s * 0.56, s * 0.25);
-  c.closePath();
-  c.fillStyle = isDark ? 'rgba(99, 102, 241, 0.75)' : 'rgba(79, 70, 229, 0.64)';
-  c.fill();
-
-  // Edge highlight
-  c.beginPath();
-  c.moveTo(s, 0);
-  c.lineTo(-s * 0.85, -s * 0.64);
-  c.lineTo(-s * 0.36, 0);
-  c.lineTo(-s * 0.85, s * 0.64);
-  c.closePath();
-  c.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.42)' : 'rgba(79, 99, 255, 0.36)';
-  c.lineWidth = 2;
-  c.lineJoin = 'round';
-  c.stroke();
-
-  return off;
+function initAmbientState(w, h, r = {}) {
+  const depth = rand(0.72, 1.18);
+  const heading = rand(-0.44, 0.14);
+  r.active = true;
+  r.burst = false;
+  r.x = rand(-40, w * 0.92);
+  r.y = rand(h * 0.08, h * 0.92);
+  r.angle = heading;
+  r.targetAngle = heading;
+  r.baseSpeed = (1.65 + (depth - 0.72) * 2.1); // ~1.65 to 2.6 px @ 60Hz (99-156 px/s)
+  r.speed = r.baseSpeed;
+  r.scale = depth;
+  r.alpha = 0.45 + (depth - 0.72) * 0.95;
+  r.wobblePhase = rand(0, Math.PI * 2);
+  r.wobbleFreq = rand(0.024, 0.042);
+  return r;
 }
 
-function createRocket(width, height, { x = null, y = null, angle = null, speed = null, burst = false } = {}) {
-  const heading = angle !== null ? angle : rand(-0.46, 0.14);
-  const startX = x !== null ? x : rand(-30, width * 0.9);
-  const startY = y !== null ? y : rand(height * 0.1, height * 0.92);
-  const baseSpeed = rand(2.3, 3.8);
-
-  return {
-    x: startX,
-    y: startY,
-    angle: heading,
-    targetAngle: heading,
-    baseSpeed,
-    speed: speed !== null ? speed : baseSpeed,
-    size: burst ? rand(15, 20) : rand(12, 18),
-    wobblePhase: rand(0, Math.PI * 2),
-    wobbleFreq: rand(0.032, 0.055),
-    alpha: burst ? 0.95 : rand(0.5, 0.86),
-    burst,
-    trailX: new Float32Array(TRAIL_LEN),
-    trailY: new Float32Array(TRAIL_LEN),
-    trailHead: 0,
-    trailCount: 0
-  };
+function respawnEdgeState(w, h, r) {
+  if (Math.random() < 0.68) {
+    r.x = -70;
+    r.y = rand(h * 0.1, h * 0.92);
+    r.angle = rand(-0.4, 0.15);
+  } else {
+    r.x = rand(w * 0.05, w * 0.8);
+    r.y = h + 60;
+    r.angle = rand(-1.12, -0.42);
+  }
+  r.targetAngle = r.angle;
+  r.speed = r.baseSpeed;
 }
 
 export default function PaperRocketsCanvas() {
-  const canvasRef = useRef(null);
   const { isDark } = useTheme();
-  const darkRef = useRef(isDark);
-  const spriteRef = useRef(null);
+  const rocketElsRef = useRef([]);
+  const rippleElsRef = useRef([]);
 
   useEffect(() => {
-    darkRef.current = isDark;
-    if (typeof document !== 'undefined') {
-      spriteRef.current = buildRocketSprite(isDark);
-    }
-  }, [isDark]);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return undefined;
-
-    const ctx = canvas.getContext('2d', { alpha: true });
-    if (!ctx) return undefined;
-
-    ctx.imageSmoothingEnabled = true;
-    spriteRef.current = buildRocketSprite(darkRef.current);
-
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let width = window.innerWidth;
     let height = window.innerHeight;
 
-    // 1x viewport backing resolution eliminates 2.25x–4x pixel fill overhead while blitting high-res sprites
-    const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = width;
-      canvas.height = height;
-      ctx.imageSmoothingEnabled = true;
-    };
-    resize();
+    const states = Array.from({ length: TOTAL_ROCKETS }, (_, i) => {
+      if (i < AMBIENT_COUNT) {
+        return initAmbientState(width, height);
+      }
+      return {
+        active: false,
+        burst: true,
+        x: -200,
+        y: -200,
+        angle: -0.5,
+        targetAngle: -0.5,
+        baseSpeed: 2.2,
+        speed: 2.2,
+        scale: 1,
+        alpha: 0,
+        wobblePhase: 0,
+        wobbleFreq: 0.04
+      };
+    });
 
-    const rockets = Array.from({ length: AMBIENT_COUNT }, () => createRocket(width, height));
-    const ripples = [];
+    const applyTransform = (idx, r) => {
+      const el = rocketElsRef.current[idx];
+      if (!el) return;
+      if (!r.active) {
+        el.style.opacity = '0';
+        return;
+      }
+      const deg = (r.angle * 180) / Math.PI;
+      const px = r.x - ORIGIN_X;
+      const py = r.y - ORIGIN_Y;
+      el.style.opacity = r.alpha.toFixed(3);
+      el.style.transform = `translate3d(${px.toFixed(2)}px, ${py.toFixed(2)}px, 0) rotate(${deg.toFixed(2)}deg) scale(${r.scale.toFixed(3)})`;
+    };
+
+    if (reducedMotion) {
+      states.forEach((r, idx) => applyTransform(idx, r));
+      return undefined;
+    }
+
+    let burstCursor = 0;
+    let rippleCursor = 0;
     const pointer = { x: -9999, y: -9999, active: false };
 
-    const handlePointerMove = (e) => {
+    const onResize = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+    };
+
+    const onPointerMove = (e) => {
       pointer.x = e.clientX;
       pointer.y = e.clientY;
       pointer.active = true;
     };
 
-    const handlePointerLeave = () => {
+    const onPointerLeave = () => {
       pointer.active = false;
     };
 
-    const handlePointerDown = (e) => {
-      if (reducedMotion) return;
+    const triggerRipple = (x, y) => {
+      const el = rippleElsRef.current[rippleCursor];
+      rippleCursor = (rippleCursor + 1) % RIPPLE_POOL;
+      if (!el || typeof el.animate !== 'function') return;
+
+      el.style.left = '0px';
+      el.style.top = '0px';
+      el.animate(
+        [
+          { transform: `translate3d(${x - 24}px, ${y - 24}px, 0) scale(0.25)`, opacity: 0.6 },
+          { transform: `translate3d(${x - 24}px, ${y - 24}px, 0) scale(2.35)`, opacity: 0 }
+        ],
+        {
+          duration: 520,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          fill: 'forwards'
+        }
+      );
+    };
+
+    const onPointerDown = (e) => {
       const interactive = e.target?.closest?.('button, a, input, select, textarea');
-      const launchCount = interactive ? 1 : 3;
-      const baseAngle = rand(-0.88, -0.16);
+      const count = interactive ? 1 : 3;
+      const baseAngle = rand(-0.92, -0.18);
 
-      ripples.push({ x: e.clientX, y: e.clientY, r: 5, alpha: 0.5 });
-      for (let i = 0; i < launchCount; i += 1) {
-        if (rockets.length >= MAX_ROCKETS) {
-          const idx = rockets.findIndex((r) => r.burst);
-          if (idx !== -1) rockets.splice(idx, 1);
-          else rockets.shift();
-        }
-        const spread = (i - (launchCount - 1) / 2) * 0.4 + rand(-0.1, 0.1);
-        rockets.push(
-          createRocket(width, height, {
-            x: e.clientX,
-            y: e.clientY,
-            angle: baseAngle + spread,
-            speed: rand(5.6, 8.0),
-            burst: true
-          })
-        );
+      triggerRipple(e.clientX, e.clientY);
+
+      for (let i = 0; i < count; i += 1) {
+        const slot = AMBIENT_COUNT + burstCursor;
+        burstCursor = (burstCursor + 1) % BURST_POOL;
+        const r = states[slot];
+        const spread = (i - (count - 1) / 2) * 0.42 + rand(-0.1, 0.1);
+        const angle = baseAngle + spread;
+
+        r.active = true;
+        r.burst = true;
+        r.x = e.clientX;
+        r.y = e.clientY;
+        r.angle = angle;
+        r.targetAngle = angle;
+        r.baseSpeed = rand(4.8, 6.8);
+        r.speed = r.baseSpeed * 1.15;
+        r.scale = rand(0.95, 1.24);
+        r.alpha = 0.94;
+        r.wobblePhase = rand(0, Math.PI * 2);
+        r.wobbleFreq = rand(0.035, 0.055);
       }
     };
 
-    window.addEventListener('resize', resize, { passive: true });
-    window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    window.addEventListener('pointerleave', handlePointerLeave);
-    window.addEventListener('pointerdown', handlePointerDown);
-
-    const drawRocket = (r, dark) => {
-      if (r.trailCount > 1) {
-        ctx.beginPath();
-        const startIdx = (r.trailHead - r.trailCount + TRAIL_LEN) % TRAIL_LEN;
-        ctx.moveTo(r.trailX[startIdx], r.trailY[startIdx]);
-        for (let k = 1; k < r.trailCount; k += 1) {
-          const idx = (startIdx + k) % TRAIL_LEN;
-          ctx.lineTo(r.trailX[idx], r.trailY[idx]);
-        }
-        ctx.lineTo(r.x, r.y);
-        ctx.strokeStyle = dark
-          ? `rgba(147, 165, 255, ${r.alpha * (r.burst ? 0.36 : 0.22)})`
-          : `rgba(79, 99, 255, ${r.alpha * (r.burst ? 0.28 : 0.18)})`;
-        ctx.lineWidth = r.burst ? 1.9 : 1.3;
-        ctx.lineCap = 'round';
-        ctx.stroke();
-      }
-
-      const sprite = spriteRef.current;
-      if (sprite) {
-        const drawSize = r.size * 2.4;
-        ctx.save();
-        ctx.globalAlpha = r.alpha;
-        ctx.translate(r.x, r.y);
-        ctx.rotate(r.angle);
-        ctx.drawImage(sprite, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
-        ctx.restore();
-      }
-    };
-
-    if (reducedMotion) {
-      rockets.forEach((r) => drawRocket(r, darkRef.current));
-      return () => {
-        window.removeEventListener('resize', resize);
-        window.removeEventListener('pointermove', handlePointerMove);
-        window.removeEventListener('pointerleave', handlePointerLeave);
-        window.removeEventListener('pointerdown', handlePointerDown);
-      };
-    }
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerleave', onPointerLeave);
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
 
     let rafId = 0;
     let lastTime = performance.now();
+    let smoothedDt = 1;
 
     const frame = (now) => {
       const rawDt = (now - lastTime) / 16.6667;
       lastTime = now;
-      const dt = rawDt > 0 ? Math.min(rawDt, 2.5) : 1;
 
-      ctx.clearRect(0, 0, width, height);
-      const dark = darkRef.current;
-
-      for (let i = ripples.length - 1; i >= 0; i -= 1) {
-        const rp = ripples[i];
-        rp.r += 3.6 * dt;
-        rp.alpha *= Math.pow(0.9, dt);
-        if (rp.alpha < 0.025) {
-          ripples.splice(i, 1);
-          continue;
-        }
-        ctx.beginPath();
-        ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
-        ctx.strokeStyle = dark
-          ? `rgba(167, 139, 250, ${rp.alpha})`
-          : `rgba(79, 99, 255, ${rp.alpha})`;
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
+      // Ignore tab-switch spikes; smooth sub-millisecond OS timer variance via EMA
+      if (rawDt > 0 && rawDt < 4) {
+        smoothedDt = smoothedDt * 0.85 + Math.min(rawDt, 2.0) * 0.15;
       }
+      const dt = smoothedDt;
 
-      const angleLerp = 1 - Math.pow(0.84, dt);
-      const speedLerp = 1 - Math.pow(0.92, dt);
+      const angleFactor = 1 - Math.pow(0.86, dt);
+      const speedFactor = 1 - Math.pow(0.92, dt);
 
-      for (let i = rockets.length - 1; i >= 0; i -= 1) {
-        const r = rockets[i];
+      for (let i = 0; i < TOTAL_ROCKETS; i += 1) {
+        const r = states[i];
+        if (!r.active) continue;
+
         r.wobblePhase += r.wobbleFreq * dt;
-
-        let desiredAngle = r.targetAngle + Math.sin(r.wobblePhase) * 0.14;
+        let desiredAngle = r.targetAngle + Math.sin(r.wobblePhase) * 0.13;
         let desiredSpeed = r.baseSpeed;
 
         if (pointer.active) {
           const dx = r.x - pointer.x;
           const dy = r.y - pointer.y;
           const distSq = dx * dx + dy * dy;
-          if (distSq < 32400 && distSq > 16) {
+          if (distSq < 36100 && distSq > 16) {
             const dist = Math.sqrt(distSq);
-            const strength = 1 - dist / 180;
-            const repelAngle = Math.atan2(dy, dx);
-            desiredAngle = repelAngle + 0.42 * strength;
-            desiredSpeed = r.baseSpeed + strength * 4.5;
+            const strength = 1 - dist / 190;
+            desiredAngle = Math.atan2(dy, dx) + 0.4 * strength;
+            desiredSpeed = r.baseSpeed + strength * 3.8;
           }
         }
 
-        const angleDiff = normalizeAngle(desiredAngle - r.angle);
-        r.angle = normalizeAngle(r.angle + angleDiff * angleLerp);
-        r.speed += (desiredSpeed - r.speed) * speedLerp;
+        const diff = normalizeAngle(desiredAngle - r.angle);
+        r.angle = normalizeAngle(r.angle + diff * angleFactor);
+        r.speed += (desiredSpeed - r.speed) * speedFactor;
 
         r.x += Math.cos(r.angle) * r.speed * dt;
         r.y += Math.sin(r.angle) * r.speed * dt;
 
-        // Record smooth trail sample every frame
-        r.trailX[r.trailHead] = r.x;
-        r.trailY[r.trailHead] = r.y;
-        r.trailHead = (r.trailHead + 1) % TRAIL_LEN;
-        if (r.trailCount < TRAIL_LEN) r.trailCount += 1;
-
-        if (r.x < -70 || r.x > width + 70 || r.y < -70 || r.y > height + 70) {
-          if (r.burst && rockets.length > AMBIENT_COUNT) {
-            rockets.splice(i, 1);
+        if (r.x < -90 || r.x > width + 90 || r.y < -90 || r.y > height + 90) {
+          if (r.burst) {
+            r.active = false;
+            applyTransform(i, r);
             continue;
           }
-          if (Math.random() < 0.65) {
-            r.x = -35;
-            r.y = rand(height * 0.12, height * 0.92);
-            r.angle = rand(-0.42, 0.16);
-          } else {
-            r.x = rand(width * 0.05, width * 0.78);
-            r.y = height + 35;
-            r.angle = rand(-1.12, -0.45);
-          }
-          r.targetAngle = r.angle;
-          r.speed = r.baseSpeed;
-          r.trailCount = 0;
-          r.trailHead = 0;
-          r.burst = false;
+          respawnEdgeState(width, height, r);
         }
 
-        drawRocket(r, dark);
+        applyTransform(i, r);
       }
 
       rafId = window.requestAnimationFrame(frame);
@@ -314,19 +236,69 @@ export default function PaperRocketsCanvas() {
 
     return () => {
       window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', resize);
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerleave', handlePointerLeave);
-      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerleave', onPointerLeave);
+      window.removeEventListener('pointerdown', onPointerDown);
     };
   }, []);
 
+  const trailOuterFill = isDark ? 'rgba(139, 92, 246, 0.16)' : 'rgba(79, 99, 255, 0.14)';
+  const trailInnerFill = isDark ? 'rgba(165, 180, 252, 0.34)' : 'rgba(109, 124, 255, 0.28)';
+  const topWingFill = isDark ? 'rgba(248, 250, 252, 0.96)' : 'rgba(255, 255, 255, 0.98)';
+  const bottomWingFill = isDark ? 'rgba(139, 157, 255, 0.88)' : 'rgba(129, 140, 248, 0.86)';
+  const keelFill = isDark ? 'rgba(99, 102, 241, 0.76)' : 'rgba(79, 70, 229, 0.66)';
+  const edgeStroke = isDark ? 'rgba(255, 255, 255, 0.42)' : 'rgba(79, 99, 255, 0.36)';
+
   return (
-    <canvas
-      ref={canvasRef}
+    <div
       aria-hidden="true"
-      style={{ transform: 'translate3d(0, 0, 0)' }}
-      className="fixed inset-0 z-0 pointer-events-none"
-    />
+      className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
+      style={{ contain: 'strict' }}
+    >
+      {/* Pre-allocated GPU Ripple Pool */}
+      {Array.from({ length: RIPPLE_POOL }).map((_, idx) => (
+        <div
+          key={`ripple-${idx}`}
+          ref={(el) => {
+            rippleElsRef.current[idx] = el;
+          }}
+          className="absolute w-12 h-12 rounded-full border border-nexora-electric/50 dark:border-nexora-violet/50 opacity-0 will-change-transform"
+        />
+      ))}
+
+      {/* Pre-allocated GPU Paper Rocket Pool */}
+      {Array.from({ length: TOTAL_ROCKETS }).map((_, idx) => (
+        <svg
+          key={`rocket-${idx}`}
+          ref={(el) => {
+            rocketElsRef.current[idx] = el;
+          }}
+          viewBox="0 0 84 40"
+          className="absolute top-0 left-0 w-[68px] h-[32px] opacity-0 will-change-transform"
+          style={{
+            transformOrigin: `${ORIGIN_X}px ${ORIGIN_Y}px`,
+            backfaceVisibility: 'hidden',
+            contain: 'layout style paint'
+          }}
+        >
+          {/* Tapered soft contrail */}
+          <polygon points="4,20 44,18.7 44,21.3" fill={trailOuterFill} />
+          <polygon points="22,20 46,19.2 46,20.8" fill={trailInnerFill} />
+
+          {/* Folded origami paper rocket */}
+          <polygon points="78,20 40,6 50,20" fill={topWingFill} />
+          <polygon points="78,20 50,20 40,34" fill={bottomWingFill} />
+          <polygon points="78,20 50,20 45,25.5" fill={keelFill} />
+          <polyline
+            points="40,6 78,20 40,34 50,20 40,6"
+            fill="none"
+            stroke={edgeStroke}
+            strokeWidth="1"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ))}
+    </div>
   );
 }

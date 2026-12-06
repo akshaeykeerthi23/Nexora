@@ -44,7 +44,14 @@ export default function LandingPage() {
   }, [location.search]);
 
   return (
-    <div className="nexora-ambient-bg relative min-h-screen flex flex-col overflow-hidden">
+    <div className="relative min-h-screen flex flex-col overflow-hidden">
+      {/* Isolated Static Ambient Backdrop Layer */}
+      <div
+        aria-hidden="true"
+        className="nexora-ambient-bg fixed inset-0 -z-10 pointer-events-none"
+        style={{ transform: 'translate3d(0, 0, 0)' }}
+      />
+
       {/* Interactive Flying Paper Rockets */}
       <PaperRocketsCanvas />
 
