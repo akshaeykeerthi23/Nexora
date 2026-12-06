@@ -134,7 +134,7 @@ export default function LandingPage() {
                 type="button"
                 onClick={loginWithGoogle}
                 disabled={loading}
-                className="w-full sm:w-auto min-w-[270px] inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-white text-slate-900 font-semibold text-base shadow-[0_14px_34px_-8px_rgba(79,99,255,0.48)] ring-1 ring-black/10 hover:scale-[1.02] active:scale-[0.985] transition-transform duration-150 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nexora-electric"
+                className="w-full sm:w-auto min-w-[270px] inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-white text-slate-900 font-semibold text-base shadow-[0_14px_34px_-8px_rgba(79,99,255,0.48)] ring-1 ring-black/10 hover:scale-[1.02] active:scale-[0.985] transition-transform duration-200 ease-apple disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nexora-electric"
               >
                 <GoogleLogo className="w-5 h-5" />
                 <span>Continue with Google</span>

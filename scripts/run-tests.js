@@ -2,7 +2,7 @@ import { spawnSync } from 'child_process';
 
 const res = spawnSync(
   process.execPath,
-  ['--test', 'frontend/tests/ai.test.js', 'backend/tests/scheduling.test.js', 'backend/tests/security.test.js'],
+  ['--test', 'frontend/tests/ai.test.js', 'frontend/tests/paperRockets.test.js', 'backend/tests/scheduling.test.js', 'backend/tests/security.test.js'],
   {
     stdio: 'inherit',
     env: {

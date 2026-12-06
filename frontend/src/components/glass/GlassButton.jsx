@@ -33,7 +33,7 @@ export default function GlassButton({
     <button
       type={type}
       className={glassCx(
-        'inline-flex items-center justify-center font-medium transition-all duration-150 ease-apple active:scale-[0.985] disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nexora-electric/70 focus-visible:ring-offset-1 focus-visible:ring-offset-transparent select-none',
+        'inline-flex items-center justify-center font-medium transition-[transform,background-color,border-color,opacity,filter] duration-200 ease-apple active:scale-[0.985] disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nexora-electric/70 focus-visible:ring-offset-1 focus-visible:ring-offset-transparent select-none',
         VARIANTS[variant] || VARIANTS.glass,
         SIZES[size] || SIZES.md,
         className

@@ -13,7 +13,7 @@ export default function GlassCard({
     <Component
       className={glassCx(
         accent === 'ai' ? 'glass-panel glass-ai-accent' : 'glass-surface',
-        'rounded-[18px] p-4 sm:p-5 transition-all duration-200 ease-apple',
+        'rounded-[18px] p-4 sm:p-5 transition-[transform,background-color,border-color,box-shadow,opacity] duration-200 ease-apple',
         interactive &&
           'hover:bg-[var(--glass-bg-hover)] hover:border-[var(--glass-border-strong)] hover:-translate-y-0.5 hover:shadow-nexora-md',
         className

@@ -184,31 +184,33 @@
 @keyframes glassEnter {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.985);
+    transform: translate3d(0, 10px, 0) scale(0.986);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes glassSlideRight {
   from {
     opacity: 0;
-    transform: translateX(14px);
+    transform: translate3d(14px, 0, 0);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .animate-glass-enter {
-  animation: glassEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: glassEnter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
 }
 
 .animate-glass-slide {
-  animation: glassSlideRight 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: glassSlideRight 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {
