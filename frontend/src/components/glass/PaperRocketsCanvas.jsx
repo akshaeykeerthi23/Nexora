@@ -1,9 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import { useTheme } from '../../context/ThemeContext';
 
-const AMBIENT_COUNT = 12;
-const MAX_ROCKETS = 28;
-const TRAIL_LEN = 12;
+const AMBIENT_COUNT = 14;
+const MAX_ROCKETS = 30;
+const TRAIL_LEN = 16;
 
 function rand(min, max) {
   return min + Math.random() * (max - min);
@@ -16,8 +16,8 @@ function normalizeAngle(a) {
 }
 
 /**
- * Pre-renders a crisp origami paper rocket sprite once per theme to eliminate
- * per-frame path tessellation and gradient allocations.
+ * Pre-renders a crisp origami paper rocket sprite once per theme so every
+ * animation frame only blits a single cached bitmap via drawImage.
  */
 function buildRocketSprite(isDark) {
   const size = 96;
@@ -27,11 +27,8 @@ function buildRocketSprite(isDark) {
   const c = off.getContext('2d');
   if (!c) return off;
 
-  const cx = size / 2;
-  const cy = size / 2;
   const s = 34;
-
-  c.translate(cx, cy);
+  c.translate(size / 2, size / 2);
 
   // Upper bright wing
   c.beginPath();
@@ -48,26 +45,26 @@ function buildRocketSprite(isDark) {
   c.lineTo(-s * 0.36, 0);
   c.lineTo(-s * 0.85, s * 0.64);
   c.closePath();
-  c.fillStyle = isDark ? 'rgba(139, 157, 255, 0.84)' : 'rgba(129, 140, 248, 0.82)';
+  c.fillStyle = isDark ? 'rgba(139, 157, 255, 0.86)' : 'rgba(129, 140, 248, 0.84)';
   c.fill();
 
-  // Inner shaded fold keel
+  // Center fold keel
   c.beginPath();
   c.moveTo(s, 0);
   c.lineTo(-s * 0.36, 0);
   c.lineTo(-s * 0.56, s * 0.25);
   c.closePath();
-  c.fillStyle = isDark ? 'rgba(99, 102, 241, 0.72)' : 'rgba(79, 70, 229, 0.62)';
+  c.fillStyle = isDark ? 'rgba(99, 102, 241, 0.75)' : 'rgba(79, 70, 229, 0.64)';
   c.fill();
 
-  // Crisp wing edge highlight
+  // Edge highlight
   c.beginPath();
   c.moveTo(s, 0);
   c.lineTo(-s * 0.85, -s * 0.64);
   c.lineTo(-s * 0.36, 0);
   c.lineTo(-s * 0.85, s * 0.64);
   c.closePath();
-  c.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.4)' : 'rgba(79, 99, 255, 0.34)';
+  c.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.42)' : 'rgba(79, 99, 255, 0.36)';
   c.lineWidth = 2;
   c.lineJoin = 'round';
   c.stroke();
@@ -76,10 +73,10 @@ function buildRocketSprite(isDark) {
 }
 
 function createRocket(width, height, { x = null, y = null, angle = null, speed = null, burst = false } = {}) {
-  const heading = angle !== null ? angle : rand(-0.48, 0.16);
+  const heading = angle !== null ? angle : rand(-0.46, 0.14);
   const startX = x !== null ? x : rand(-30, width * 0.9);
   const startY = y !== null ? y : rand(height * 0.1, height * 0.92);
-  const baseSpeed = rand(0.9, 1.55);
+  const baseSpeed = rand(2.3, 3.8);
 
   return {
     x: startX,
@@ -90,14 +87,13 @@ function createRocket(width, height, { x = null, y = null, angle = null, speed =
     speed: speed !== null ? speed : baseSpeed,
     size: burst ? rand(15, 20) : rand(12, 18),
     wobblePhase: rand(0, Math.PI * 2),
-    wobbleFreq: rand(0.02, 0.035),
-    alpha: burst ? 0.94 : rand(0.45, 0.82),
+    wobbleFreq: rand(0.032, 0.055),
+    alpha: burst ? 0.95 : rand(0.5, 0.86),
     burst,
     trailX: new Float32Array(TRAIL_LEN),
     trailY: new Float32Array(TRAIL_LEN),
     trailHead: 0,
-    trailCount: 0,
-    trailAccum: 0
+    trailCount: 0
   };
 }
 
@@ -121,22 +117,20 @@ export default function PaperRocketsCanvas() {
     const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return undefined;
 
+    ctx.imageSmoothingEnabled = true;
     spriteRef.current = buildRocketSprite(darkRef.current);
 
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
+    // 1x viewport backing resolution eliminates 2.25x–4x pixel fill overhead while blitting high-res sprites
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvas.width = width;
+      canvas.height = height;
+      ctx.imageSmoothingEnabled = true;
     };
     resize();
 
@@ -158,22 +152,22 @@ export default function PaperRocketsCanvas() {
       if (reducedMotion) return;
       const interactive = e.target?.closest?.('button, a, input, select, textarea');
       const launchCount = interactive ? 1 : 3;
-      const baseAngle = rand(-0.85, -0.15);
+      const baseAngle = rand(-0.88, -0.16);
 
-      ripples.push({ x: e.clientX, y: e.clientY, r: 4, alpha: 0.45 });
+      ripples.push({ x: e.clientX, y: e.clientY, r: 5, alpha: 0.5 });
       for (let i = 0; i < launchCount; i += 1) {
         if (rockets.length >= MAX_ROCKETS) {
           const idx = rockets.findIndex((r) => r.burst);
           if (idx !== -1) rockets.splice(idx, 1);
           else rockets.shift();
         }
-        const spread = (i - (launchCount - 1) / 2) * 0.42 + rand(-0.12, 0.12);
+        const spread = (i - (launchCount - 1) / 2) * 0.4 + rand(-0.1, 0.1);
         rockets.push(
           createRocket(width, height, {
             x: e.clientX,
             y: e.clientY,
             angle: baseAngle + spread,
-            speed: rand(2.3, 3.2),
+            speed: rand(5.6, 8.0),
             burst: true
           })
         );
@@ -186,7 +180,6 @@ export default function PaperRocketsCanvas() {
     window.addEventListener('pointerdown', handlePointerDown);
 
     const drawRocket = (r, dark) => {
-      // Smooth single-stroke contrail using zero-GC circular buffer
       if (r.trailCount > 1) {
         ctx.beginPath();
         const startIdx = (r.trailHead - r.trailCount + TRAIL_LEN) % TRAIL_LEN;
@@ -197,9 +190,9 @@ export default function PaperRocketsCanvas() {
         }
         ctx.lineTo(r.x, r.y);
         ctx.strokeStyle = dark
-          ? `rgba(147, 165, 255, ${r.alpha * (r.burst ? 0.34 : 0.2)})`
-          : `rgba(79, 99, 255, ${r.alpha * (r.burst ? 0.26 : 0.16)})`;
-        ctx.lineWidth = r.burst ? 1.8 : 1.2;
+          ? `rgba(147, 165, 255, ${r.alpha * (r.burst ? 0.36 : 0.22)})`
+          : `rgba(79, 99, 255, ${r.alpha * (r.burst ? 0.28 : 0.18)})`;
+        ctx.lineWidth = r.burst ? 1.9 : 1.3;
         ctx.lineCap = 'round';
         ctx.stroke();
       }
@@ -230,7 +223,6 @@ export default function PaperRocketsCanvas() {
     let lastTime = performance.now();
 
     const frame = (now) => {
-      // Normalized 60fps delta-time factor (prevents velocity jumps / micro-stutter)
       const rawDt = (now - lastTime) / 16.6667;
       lastTime = now;
       const dt = rawDt > 0 ? Math.min(rawDt, 2.5) : 1;
@@ -238,11 +230,10 @@ export default function PaperRocketsCanvas() {
       ctx.clearRect(0, 0, width, height);
       const dark = darkRef.current;
 
-      // Launch ripples
       for (let i = ripples.length - 1; i >= 0; i -= 1) {
         const rp = ripples[i];
-        rp.r += 2.3 * dt;
-        rp.alpha *= Math.pow(0.92, dt);
+        rp.r += 3.6 * dt;
+        rp.alpha *= Math.pow(0.9, dt);
         if (rp.alpha < 0.025) {
           ripples.splice(i, 1);
           continue;
@@ -252,9 +243,12 @@ export default function PaperRocketsCanvas() {
         ctx.strokeStyle = dark
           ? `rgba(167, 139, 250, ${rp.alpha})`
           : `rgba(79, 99, 255, ${rp.alpha})`;
-        ctx.lineWidth = 1.25;
+        ctx.lineWidth = 1.4;
         ctx.stroke();
       }
+
+      const angleLerp = 1 - Math.pow(0.84, dt);
+      const speedLerp = 1 - Math.pow(0.92, dt);
 
       for (let i = rockets.length - 1; i >= 0; i -= 1) {
         const r = rockets[i];
@@ -263,36 +257,31 @@ export default function PaperRocketsCanvas() {
         let desiredAngle = r.targetAngle + Math.sin(r.wobblePhase) * 0.14;
         let desiredSpeed = r.baseSpeed;
 
-        // Smooth aerodynamic swirl & speed glide near cursor
         if (pointer.active) {
           const dx = r.x - pointer.x;
           const dy = r.y - pointer.y;
           const distSq = dx * dx + dy * dy;
-          if (distSq < 25600 && distSq > 16) {
+          if (distSq < 32400 && distSq > 16) {
             const dist = Math.sqrt(distSq);
-            const strength = 1 - dist / 160;
+            const strength = 1 - dist / 180;
             const repelAngle = Math.atan2(dy, dx);
-            desiredAngle = repelAngle + 0.45 * strength;
-            desiredSpeed = r.baseSpeed + strength * 2.1;
+            desiredAngle = repelAngle + 0.42 * strength;
+            desiredSpeed = r.baseSpeed + strength * 4.5;
           }
         }
 
         const angleDiff = normalizeAngle(desiredAngle - r.angle);
-        r.angle = normalizeAngle(r.angle + angleDiff * (1 - Math.pow(0.9, dt)));
-        r.speed += (desiredSpeed - r.speed) * (1 - Math.pow(0.94, dt));
+        r.angle = normalizeAngle(r.angle + angleDiff * angleLerp);
+        r.speed += (desiredSpeed - r.speed) * speedLerp;
 
         r.x += Math.cos(r.angle) * r.speed * dt;
         r.y += Math.sin(r.angle) * r.speed * dt;
 
-        // Sample trail evenly by delta time for uniform curve spacing
-        r.trailAccum += dt;
-        if (r.trailAccum >= 1.4) {
-          r.trailAccum = 0;
-          r.trailX[r.trailHead] = r.x;
-          r.trailY[r.trailHead] = r.y;
-          r.trailHead = (r.trailHead + 1) % TRAIL_LEN;
-          if (r.trailCount < TRAIL_LEN) r.trailCount += 1;
-        }
+        // Record smooth trail sample every frame
+        r.trailX[r.trailHead] = r.x;
+        r.trailY[r.trailHead] = r.y;
+        r.trailHead = (r.trailHead + 1) % TRAIL_LEN;
+        if (r.trailCount < TRAIL_LEN) r.trailCount += 1;
 
         if (r.x < -70 || r.x > width + 70 || r.y < -70 || r.y > height + 70) {
           if (r.burst && rockets.length > AMBIENT_COUNT) {
@@ -336,6 +325,7 @@ export default function PaperRocketsCanvas() {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
+      style={{ transform: 'translate3d(0, 0, 0)' }}
       className="fixed inset-0 z-0 pointer-events-none"
     />
   );

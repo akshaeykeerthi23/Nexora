@@ -3,7 +3,7 @@ import { Mail, ArrowRight, Sun, Moon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { GlassPanel, GlassButton } from '../components/glass';
+import { GlassButton } from '../components/glass';
 import PaperRocketsCanvas from '../components/glass/PaperRocketsCanvas';
 
 function GoogleLogo({ className = 'w-5 h-5' }) {
@@ -50,12 +50,9 @@ export default function LandingPage() {
 
       {/* Top Floating Bar */}
       <div className="sticky top-0 z-20 px-4 sm:px-8 pt-3 sm:pt-4">
-        <GlassPanel
-          as="header"
-          className="max-w-5xl mx-auto h-14 px-4 sm:px-5 flex items-center justify-between gap-3 rounded-[20px]"
-        >
+        <header className="max-w-5xl mx-auto h-14 px-4 sm:px-5 flex items-center justify-between gap-3 rounded-[20px] glass-static-panel">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl glass-surface flex items-center justify-center flex-shrink-0">
+            <div className="w-8 h-8 rounded-xl glass-static-surface flex items-center justify-center flex-shrink-0">
               <img src="/nexora-icon.png" alt="NEXORA MAIL" className="w-5 h-5 object-contain" />
             </div>
             <span className="font-display font-bold text-sm sm:text-base tracking-tight text-[var(--text-primary)]">
@@ -79,7 +76,7 @@ export default function LandingPage() {
                 localStorage.setItem('nexora_theme_manual', '1');
                 toggleTheme();
               }}
-              className="p-2 rounded-xl glass-surface text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+              className="p-2 rounded-xl glass-static-surface text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
               aria-label="Toggle theme"
               title={isDark ? 'Light theme' : 'Dark theme'}
             >
@@ -92,16 +89,13 @@ export default function LandingPage() {
               </GlassButton>
             )}
           </div>
-        </GlassPanel>
+        </header>
       </div>
 
       {/* Centered Hero / Primary Sign-In Stage */}
       <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-10">
-        <GlassPanel
-          intensity="medium"
-          className="max-w-lg w-full rounded-[28px] p-8 sm:p-11 text-center space-y-6 animate-glass-enter will-change-transform"
-        >
-          <div className="w-16 h-16 rounded-2xl glass-surface flex items-center justify-center mx-auto shadow-nexora-sm">
+        <div className="max-w-lg w-full rounded-[28px] glass-static-panel p-8 sm:p-11 text-center space-y-6 animate-glass-enter">
+          <div className="w-16 h-16 rounded-2xl glass-static-surface flex items-center justify-center mx-auto shadow-nexora-sm">
             <img src="/nexora-icon.png" alt="Nexora Mail" className="w-10 h-10 object-contain" />
           </div>
 
@@ -133,7 +127,7 @@ export default function LandingPage() {
                 type="button"
                 onClick={loginWithGoogle}
                 disabled={loading}
-                className="w-full sm:w-auto min-w-[270px] inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-white text-slate-900 font-semibold text-base shadow-[0_14px_34px_-8px_rgba(79,99,255,0.48)] ring-1 ring-black/10 hover:scale-[1.02] active:scale-[0.985] transition-all duration-150 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nexora-electric"
+                className="w-full sm:w-auto min-w-[270px] inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-white text-slate-900 font-semibold text-base shadow-[0_14px_34px_-8px_rgba(79,99,255,0.48)] ring-1 ring-black/10 hover:scale-[1.02] active:scale-[0.985] transition-transform duration-150 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nexora-electric"
               >
                 <GoogleLogo className="w-5 h-5" />
                 <span>Continue with Google</span>
@@ -141,7 +135,7 @@ export default function LandingPage() {
               </button>
             )}
           </div>
-        </GlassPanel>
+        </div>
       </main>
 
       {/* Minimal Footer */}
