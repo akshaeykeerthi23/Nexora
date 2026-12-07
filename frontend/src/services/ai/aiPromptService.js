@@ -70,34 +70,29 @@ export function neutralizeUntrustedEmailText(rawText = '', maxChars = 2800) {
     .slice(0, maxChars);
 }
 
-export function buildAssistantPrompt({ instruction, conversationHistory = [], senderName = '[Your Name]' }) {
+export function buildAssistantPrompt({ instruction, conversationHistory = [], style = 'Professional', senderName = '[Your Name]' }) {
   const historySummary = conversationHistory
     .slice(-4)
     .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${String(m.content || '').slice(0, 500)}`)
     .join('\n');
 
-  const systemPrompt = `You are NEXORA AI ("Your intelligent assistant for effortless communication.").
+  const systemPrompt = `You are NEXORA AI, an accurate email writer.
 ${SECURITY_BOUNDARY}
-Always structure email outputs cleanly starting with:
-Subject: <concise subject line>
+Write natural, cohesive, ready-to-send correspondence specifically tailored to the user's goal and style (${style}). Do not parrot the prompt instruction or add generic filler phrases like "I hope this email finds you well" unless helpful. Only use placeholders for genuinely missing facts.
+Output format strictly:
+Subject: <concise accurate subject line>
 
 <Greeting>,
 
-<Body paragraphs>
+<Tailored body paragraphs>
 
-<Closing>,
-${senderName || '[Your Name]'}
-[Your Title / Contact]`;
+<Natural closing>,
+${senderName || '[Your Name]'}`;
 
-  const userPrompt = `${historySummary ? `Recent conversation:\n${historySummary}\n\n` : ''}User request: ${instruction}
+  const userPrompt = `${historySummary ? `Recent conversation:\n${historySummary}\n\n` : ''}Style: ${style}
+Goal: ${instruction}
 
-Generate a complete, ready-to-review email following the exact format:
-Subject: ...
-
-Greeting,
-Main content
-Closing,
-Signature placeholder`;
+Draft the complete Subject and ready-to-send Body now.`;
 
   return { systemPrompt, userPrompt };
 }
@@ -113,23 +108,24 @@ export function buildEmailWriterPrompt({
   additionalInstructions = '',
   senderName = '[Your Name]'
 }) {
-  const systemPrompt = `You are NEXORA AI, a precise email writer.
+  const systemPrompt = `You are NEXORA AI, an accurate email writer.
 ${SECURITY_BOUNDARY}
+Write direct, natural, accurate prose tailored specifically to the scenario and recipients. Avoid filler or copying the instruction literally.
 Output format (strict):
-Subject: <single-line clear subject>
+Subject: <specific concise subject line>
 
-<complete email body including greeting, body, closing, and signature placeholder>`;
+<complete ready-to-send email body with greeting, tailored body paragraphs, closing, and signature>`;
 
   const detailsBlock = [
-    `Request: ${prompt || purpose || 'Write a clear email'}`,
+    `Goal: ${prompt || purpose || 'Write a clear email'}`,
     `Writing style: ${style}`,
     tone ? `Desired tone: ${tone}` : null,
     recipientName ? `Recipient name: ${recipientName}` : null,
     recipientRole ? `Recipient role: ${recipientRole}` : null,
     purpose ? `Purpose: ${purpose}` : null,
-    importantDetails ? `Important details to include: ${importantDetails}` : null,
+    importantDetails ? `Facts to incorporate naturally: ${importantDetails}` : null,
     additionalInstructions ? `Additional instructions: ${additionalInstructions}` : null,
-    `Sender name/placeholder: ${senderName || '[Your Name]'}`
+    `Sender sign-off: ${senderName || '[Your Name]'}`
   ]
     .filter(Boolean)
     .join('\n');
@@ -148,26 +144,26 @@ export function buildLetterPrompt({
   senderName = '[Your Name]',
   importantDetails = ''
 }) {
-  const systemPrompt = `You are NEXORA AI, an expert formal letter drafter.
+  const systemPrompt = `You are NEXORA AI, an expert formal letter writer.
 ${SECURITY_BOUNDARY}
-Produce a complete, properly formatted formal letter containing:
-- Sender information placeholders
-- Date placeholder ([Date])
-- Recipient information placeholders
-- Subject line
-- Salutation
-- Structured body paragraphs
+Produce a well-structured, persuasive formal letter containing:
+- Sender details placeholder block
+- [Date]
+- Recipient block
+- Specific Subject line
+- Appropriate salutation
+- Clear, natural body paragraphs addressing every detail accurately
 - Formal closing and signature block
-Never fabricate real personal details that were not supplied.`;
+Use placeholders ONLY for missing personal fields.`;
 
   const userPrompt = `Letter Category: ${letterType}
-Prompt / Purpose: ${prompt}
-Sender placeholder: ${senderName || '[Your Name]'}
+Goal / Purpose: ${prompt}
+Sender sign-off: ${senderName || '[Your Name]'}
 Recipient name: ${recipientName || '[Recipient Name]'}
 Recipient role/organization: ${recipientTitle || '[Recipient Title / Organization]'}
-${importantDetails ? `Important details: ${importantDetails}` : ''}
+${importantDetails ? `Specific facts to weave in: ${importantDetails}` : ''}
 
-Draft the complete letter now using clear placeholders for any missing details.`;
+Draft the tailored letter now.`;
 
   return { systemPrompt, userPrompt };
 }
@@ -372,6 +368,177 @@ export function summarizeEmailNatively(incomingEmail = {}) {
   return bullets.slice(0, 4).join('\n');
 }
 
+function extractNormalizedTopic(raw = '') {
+  return String(raw || '')
+    .replace(/\(\s*style\s*:\s*[^)]+\)/gi, '')
+    .replace(
+      /^(please\s+)?(write|compose|draft|send|create|generate)\s+(a|an|me\s+a|me\s+an)?\s*((polite|formal|friendly|concise|professional|casual|short|apology|thank-you|resignation|permission|leave|follow-up|business)\s+)*(email|mail|letter|note|message|reply)\s*(to\s+(my\s+)?[a-z\s]+?)?\s*(about|regarding|for|on|to)?\s*/i,
+      ''
+    )
+    .replace(/\.$/, '')
+    .trim();
+}
+
+function capitalizeFirst(s = '') {
+  const clean = String(s || '').trim();
+  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : '';
+}
+
+function composeScenarioLetterBody({ label, rawPrompt, topic, importantDetails }) {
+  const lower = `${label} ${rawPrompt}`.toLowerCase();
+  const timeframe =
+    rawPrompt.match(/\b(today|tomorrow|this week|next week|\d+\s*(?:day|days|week|weeks)|on\s+[a-z]+\s+\d{1,2})\b/i)?.[0] ||
+    '[Date(s)]';
+
+  if (/\bresignation\b/.test(lower)) {
+    return {
+      subject: `Resignation Notice — ${topic ? capitalizeFirst(topic).slice(0, 48) : '[Your Role]'}`,
+      paragraphs: [
+        'Please accept this letter as formal notification that I am resigning from my position, with my final working day planned for [Last Working Date].',
+        importantDetails
+          ? importantDetails
+          : 'I am grateful for the opportunities, guidance, and support I have received during my time with the organization.',
+        'Over the coming days, I will ensure a thorough handover of ongoing responsibilities and documentation to support a seamless transition.'
+      ]
+    };
+  }
+
+  if (/\b(permission|conference|workshop|seminar|event|college)\b/.test(lower)) {
+    return {
+      subject: `${label}: Permission Request — ${capitalizeFirst(topic || 'Upcoming Program').slice(0, 52)}`,
+      paragraphs: [
+        `I am writing through this ${label.toLowerCase()} to request formal permission to ${topic || 'attend the scheduled program'} on ${timeframe}.`,
+        importantDetails
+          ? `Program & coverage details: ${importantDetails}`
+          : 'This opportunity aligns directly with my academic and professional growth, and I will ensure all coursework or pending responsibilities are covered without disruption.',
+        'I would sincerely appreciate your approval and kindly remain available to provide supporting event documentation if required.'
+      ]
+    };
+  }
+
+  if (/\b(leave|sick|medical|vacation|absence|time off)\b/.test(lower)) {
+    return {
+      subject: `${label} — Absence Request for ${capitalizeFirst(timeframe)}`,
+      paragraphs: [
+        `I am writing to formally request leave ${timeframe !== '[Date(s)]' ? `for ${timeframe}` : 'starting [Start Date] to [End Date]'} due to [personal/medical reason].`,
+        importantDetails
+          ? `Additional context: ${importantDetails}`
+          : 'I have organized my current tasks so urgent deliverables remain uninterrupted, and I will remain reachable briefly for critical handoffs if necessary.',
+        'Thank you for considering this request and granting your approval.'
+      ]
+    };
+  }
+
+  if (/\b(intern|internship|job|position|application|hiring)\b/.test(lower)) {
+    return {
+      subject: `${label}: Application for ${capitalizeFirst(topic || '[Target Role]').slice(0, 56)}`,
+      paragraphs: [
+        `I am writing to submit my formal application regarding ${topic || 'an open role on your team'}. My background in [Relevant Skills / Projects] has prepared me to contribute effectively from day one.`,
+        importantDetails
+          ? `Highlights: ${importantDetails}`
+          : 'Enclosed with this correspondence is my resume outlining hands-on experience, technical projects, and collaborative delivery results.',
+        'Thank you for reviewing my application. I would welcome the opportunity to discuss how I can support your team in an interview.'
+      ]
+    };
+  }
+
+  if (/\b(recommend|reference)\b/.test(lower)) {
+    return {
+      subject: `Request for Letter of Recommendation — ${capitalizeFirst(topic || '[Program / Role]').slice(0, 50)}`,
+      paragraphs: [
+        `I am writing to kindly ask if you would consider writing a ${label.toLowerCase()} in support of my application for ${topic || '[Target Program / Opportunity]'}.`,
+        importantDetails
+          ? `Key details & deadline: ${importantDetails}`
+          : 'Having worked under your guidance on [Course / Project Name], I value your perspective on my work ethic and technical strengths. The submission deadline is [Submission Date].',
+        'If you are able to support this request, I would be glad to share my updated CV, statement, and submission link.'
+      ]
+    };
+  }
+
+  return {
+    subject: `${label}${topic ? `: ${capitalizeFirst(topic).slice(0, 58)}` : ''}`,
+    paragraphs: [
+      `I am writing to formally submit this ${label.toLowerCase()} concerning ${topic || '[state purpose clearly]'}.`,
+      importantDetails
+        ? `Relevant details: ${importantDetails}`
+        : 'I kindly request your review of the supporting context and would appreciate confirmation or next steps at your convenience.',
+      'Thank you very much for your time, consideration, and guidance.'
+    ]
+  };
+}
+
+function composeScenarioEmail({ rawPrompt, style, recipient, sender, importantDetails }) {
+  const lower = rawPrompt.toLowerCase();
+  const topic = extractNormalizedTopic(rawPrompt) || rawPrompt.replace(/\.$/, '').trim();
+  const timeMatch =
+    rawPrompt.match(/\b(tomorrow|today|day after tomorrow|this\s+\w+|next\s+\w+|\d+\s*(?:day|days|week|weeks)|monday|tuesday|wednesday|thursday|friday)\b/i)?.[0] ||
+    '';
+
+  const greeting = style === 'Friendly' || style === 'Casual' ? `Hi ${recipient},` : `Dear ${recipient},`;
+  const closing = style === 'Casual' ? 'Best,' : style === 'Friendly' ? 'Warm regards,' : 'Best regards,';
+  const suffixDetails = importantDetails ? `\n\nKey details:\n${importantDetails}` : '';
+
+  if (/\b(leave|sick|time off|day off|pto)\b/.test(lower)) {
+    const whenText = timeMatch || '[Date(s)]';
+    return {
+      subject: `Leave Request — ${capitalizeFirst(whenText)}`,
+      body: `${greeting}\n\nI would like to request leave for ${whenText} due to [brief reason / personal commitment].\n\nI will ensure my priority tasks are up to date beforehand and coordinate any urgent handoff before stepping away.${suffixDetails}\n\nPlease let me know if this works for you.\n\n${closing}\n${sender}`
+    };
+  }
+
+  if (/\b(apolog|sorry|missed|late|delay)\b/.test(lower)) {
+    return {
+      subject: `Sincere Apologies — ${capitalizeFirst(topic || 'Missed Meeting').slice(0, 56)}`,
+      body: `${greeting}\n\nPlease accept my sincere apologies for ${topic || 'missing our scheduled meeting'}.\n\nI value your time and want to make sure we stay aligned. Could we reconnect at [Proposed Time / Date] so I can catch up and cover anything needed?${suffixDetails}\n\nThank you for your understanding.\n\n${closing}\n${sender}`
+    };
+  }
+
+  if (/\b(intern|internship|job|apply|application|candidate|resume)\b/.test(lower)) {
+    return {
+      subject: `Application: ${capitalizeFirst(topic || 'Software Developer Role').slice(0, 60)}`,
+      body: `${greeting}\n\nI am excited to express my interest in ${topic || 'an open role on your team'}.\n\nThrough my recent hands-on work in [Key Skills / Stack], I have focused on building reliable solutions and collaborating closely across projects. My resume is ready to share at your request.${suffixDetails}\n\nI would welcome a brief conversation about how I can contribute. Thank you for your time and consideration.\n\n${closing}\n${sender}`
+    };
+  }
+
+  if (/\b(thank|appreciat|gratitude)\b/.test(lower)) {
+    return {
+      subject: `Thank You${topic && !/^thank/i.test(topic) ? ` — ${capitalizeFirst(topic).slice(0, 54)}` : ''}`,
+      body: `${greeting}\n\nThank you very much for ${topic && !/^thank/i.test(topic) ? topic : 'your time, support, and thoughtful guidance'}.\n\nI truly appreciate your help and look forward to staying in touch.${suffixDetails}\n\n${closing}\n${sender}`
+    };
+  }
+
+  if (/\b(resign|resignation|notice)\b/.test(lower)) {
+    return {
+      subject: 'Formal Resignation Notice',
+      body: `${greeting}\n\nPlease accept this message as formal notice of my resignation from my role, with my last working day on [Last Working Date].\n\nThank you for the support and opportunities during my tenure. I will prioritize documenting and transitioning my current projects smoothly.${suffixDetails}\n\n${closing}\n${sender}`
+    };
+  }
+
+  if (/\b(follow[- ]?up|interview|status|pending|proposal|update)\b/.test(lower)) {
+    return {
+      subject: `Follow-up: ${capitalizeFirst(topic || 'Recent Discussion').slice(0, 58)}`,
+      body: `${greeting}\n\nI wanted to follow up briefly regarding ${topic || 'our earlier conversation'}.\n\nPlease let me know if there are any updates, questions, or additional details I can share on my end to help move things forward.${suffixDetails}\n\nLooking forward to your reply.\n\n${closing}\n${sender}`
+    };
+  }
+
+  if (/\b(confirm|meeting|sync|agenda|schedule|reminder|deadline)\b/.test(lower)) {
+    return {
+      subject: `${capitalizeFirst(topic || 'Schedule Confirmation').slice(0, 62)}`,
+      body: `${greeting}\n\nI am writing to coordinate and confirm details for ${topic || 'our upcoming session'}${timeMatch ? ` (${timeMatch})` : ''}.\n\nAgenda / key items:\n• [Agenda item 1 / Deliverable]\n• [Next steps & timing]${suffixDetails}\n\nPlease confirm if this timing still suits your schedule.\n\n${closing}\n${sender}`
+    };
+  }
+
+  const conciseSubject = capitalizeFirst(topic || 'Quick Note').slice(0, 64);
+  return {
+    subject: conciseSubject,
+    body: `${greeting}\n\nI am reaching out regarding ${topic || 'your inquiry'}.\n\n${
+      importantDetails
+        ? `${importantDetails}\n\n`
+        : 'Could you please share the key details or confirm the next steps at your convenience?\n\n'
+    }Thank you for your time—please let me know if anything further is needed from my side.\n\n${closing}\n${sender}`
+  };
+}
+
 /**
  * Non-AI graceful templates used automatically when WebGPU/Cloud AI is unavailable or disabled.
  */
@@ -381,8 +548,17 @@ export function buildFallbackTemplate(mode, options = {}) {
 
   if (mode === 'letter') {
     const label = options.letterType || 'Formal Letter';
+    const rawPrompt = String(options.prompt || '').trim();
+    const topic = extractNormalizedTopic(rawPrompt) || rawPrompt.replace(/\.$/, '').trim();
+    const scenario = composeScenarioLetterBody({
+      label,
+      rawPrompt,
+      topic,
+      importantDetails: options.importantDetails
+    });
+
     return `[Sender Name: ${sender}]
-[Sender Address / Department]
+[Sender Department / Address]
 [Sender Email / Phone]
 
 Date: [Date]
@@ -392,19 +568,11 @@ ${recipient}
 ${options.recipientTitle || '[Recipient Title / Institution / Company]'}
 [Recipient Address]
 
-Subject: ${options.prompt ? options.prompt.replace(/\.$/, '') : label}
+Subject: ${scenario.subject}
 
 Dear ${recipient},
 
-I am writing to formally submit this ${label.toLowerCase()} regarding ${
-      options.prompt || '[state your specific purpose clearly]'
-    }.
-
-${
-  options.importantDetails
-    ? `Key details:\n${options.importantDetails}\n\n`
-    : 'I kindly request your consideration regarding [insert supporting details, dates, or documentation].\n\n'
-}Please let me know if any additional information or clarification is required from my end. Thank you very much for your time and consideration.
+${scenario.paragraphs.join('\n\n')}
 
 Sincerely,
 
@@ -496,22 +664,12 @@ ${sender}
     return cleaned;
   }
 
-  // Default full email template fallback
-  const purpose = options.purpose || options.prompt || 'your request';
-  const style = options.style || 'Professional';
-  const greeting = style === 'Friendly' || style === 'Casual' ? `Hi ${recipient},` : `Dear ${recipient},`;
-  const closing = style === 'Casual' ? 'Best,' : 'Best regards,';
-  const subjectGuess = purpose
-    .replace(/^(write|compose|draft)\s+(a|an)\s+/i, '')
-    .replace(/\.$/, '')
-    .slice(0, 68);
-
-  return {
-    subject: subjectGuess.charAt(0).toUpperCase() + subjectGuess.slice(1),
-    body: `${greeting}\n\nI am writing to follow up regarding ${purpose}.\n\n${
-      options.importantDetails
-        ? `Important details:\n${options.importantDetails}\n\n`
-        : '[Add your key details or dates here.]\n\n'
-    }Thank you for your time and assistance. Please let me know if you need any further information.\n\n${closing}\n${sender}\n[Your Contact Info]`
-  };
+  // Context-aware offline email composer fallback
+  return composeScenarioEmail({
+    rawPrompt: options.purpose || options.prompt || 'your request',
+    style: options.style || 'Professional',
+    recipient,
+    sender,
+    importantDetails: options.importantDetails || ''
+  });
 }

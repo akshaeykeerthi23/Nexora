@@ -94,8 +94,62 @@ export default function AIModelStatus({ compact = false }) {
                 <span>Stop</span>
               </button>
             )}
+
+            {aiEnabled &&
+              compatible &&
+              status !== 'ready' &&
+              status !== 'loading' &&
+              status !== 'generating' &&
+              statusSummary?.code !== 'available' &&
+              !confirmInstall && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (cached) {
+                      await updateAISettings({ localAiEnabled: true });
+                      initializeAI();
+                    } else {
+                      setConfirmInstall(true);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg glass-btn-ai text-white text-[10px] font-medium hover:brightness-110 transition-all"
+                  title={`Load ${selectedModelMeta.name} (${selectedModelMeta.approxDownload}) locally`}
+                >
+                  <Cpu className="w-2.5 h-2.5" />
+                  <span>{cached ? 'Load Local' : `Use Local (${selectedModelMeta.approxDownload})`}</span>
+                </button>
+              )}
           </div>
         </div>
+
+        {confirmInstall && (
+          <div className="p-2.5 rounded-xl glass-surface border border-nexora-violet/35 space-y-1.5 text-[11px]">
+            <p className="font-medium text-[var(--text-primary)]">
+              Download {selectedModelMeta.name} ({selectedModelMeta.approxDownload}) for full in-browser AI?
+            </p>
+            <div className="flex items-center justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => setConfirmInstall(false)}
+                className="px-2 py-0.5 rounded-lg glass-surface text-[var(--text-secondary)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setConfirmInstall(false);
+                  await updateAISettings({ localAiEnabled: true });
+                  initializeAI();
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg glass-btn-primary text-white font-medium"
+              >
+                <Download className="w-2.5 h-2.5" />
+                <span>Confirm</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {status === 'loading' && (
           <div className="w-full h-1 rounded-full bg-white/10 overflow-hidden">

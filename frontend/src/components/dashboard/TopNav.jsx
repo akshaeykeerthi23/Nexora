@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  RefreshCw,
   Sun,
   Moon,
   LogOut,
@@ -26,8 +25,6 @@ export default function TopNav({ onOpenMobileMenu }) {
     searchQuery,
     setSearchQuery,
     setCurrentFolder,
-    loadEmails,
-    loadingEmails,
     selectEmail,
     counts,
     scheduledCount,
@@ -91,12 +88,6 @@ export default function TopNav({ onOpenMobileMenu }) {
     applySearch('');
   };
 
-  const handleQuickFilter = (query) => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    setInputVal(query);
-    applySearch(query);
-  };
-
   const unreadInbox = counts?.inbox || 0;
   const hasNotifs = unreadInbox > 0 || scheduledCount > 0;
 
@@ -117,24 +108,11 @@ export default function TopNav({ onOpenMobileMenu }) {
           onChange={handleInputChange}
           onSubmit={handleSearchSubmit}
           onClear={handleClearSearch}
-          onApplyQuickFilter={handleQuickFilter}
         />
       </div>
 
       {/* Right Action Cluster */}
       <div className="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
-        <button
-          type="button"
-          onClick={() => loadEmails(undefined, undefined, { force: true })}
-          disabled={loadingEmails}
-          className="p-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-          title="Refresh"
-          aria-label="Refresh mailbox"
-        >
-          <RefreshCw
-            className={glassCx('w-4 h-4', loadingEmails && 'animate-spin text-nexora-electric')}
-          />
-        </button>
 
         {/* Notifications Popover */}
         <GlassDropdown

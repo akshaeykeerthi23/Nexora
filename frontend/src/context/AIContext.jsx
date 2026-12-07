@@ -135,6 +135,28 @@ export function AIProvider({ children }) {
     };
   }, [isAuthenticated, selectedModelId, refreshCloudStatus, refreshEnvironmentStatus]);
 
+  // Wake already-cached Local AI silently in the background Worker ONLY when user opens the AI sidebar (zero network download, zero login overhead)
+  useEffect(() => {
+    if (
+      isAISidebarOpen &&
+      aiEnabled &&
+      localAiEnabled &&
+      engineState.cached &&
+      engineState.compatibility?.compatible &&
+      engineState.status === 'idle'
+    ) {
+      webllmManager.initialize(selectedModelId).catch(() => {});
+    }
+  }, [
+    isAISidebarOpen,
+    aiEnabled,
+    localAiEnabled,
+    engineState.cached,
+    engineState.compatibility?.compatible,
+    engineState.status,
+    selectedModelId
+  ]);
+
   const updateAISettings = useCallback(
     async ({
       aiEnabled: nextAiEnabled,

@@ -45,10 +45,10 @@ import {
   zonedWallClockToUtc
 } from '../src/services/ai/nlDateParser.js';
 
-test('Model catalog defaults to compact SmolLM2-360M (<300MB) and handles shader-f16 & CPU/WASM metadata cleanly', () => {
+test('Model catalog defaults to compact Qwen2.5-0.5B (<400MB) and handles shader-f16 & CPU/WASM metadata cleanly', () => {
   const defaultMeta = getModelMetadata(DEFAULT_AI_MODEL_ID);
-  assert.equal(defaultMeta.id, 'SmolLM2-360M-Instruct-q4f16_1-MLC');
-  assert.ok(defaultMeta.approxDownloadMB < 400);
+  assert.equal(defaultMeta.id, 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC');
+  assert.ok(defaultMeta.approxDownloadMB <= 400);
   assert.ok(AI_MODELS.length >= 4);
   assert.ok(AI_MODELS.every((m) => m.approxDownloadMB <= 700));
 
@@ -565,4 +565,15 @@ test('Low-end devices are gated safely for CPU/WASM and Layer 1 tools stay funct
   assert.match(summary, /Priya/);
   const sumPrompt = buildSummarizePrompt({ incomingEmail: { fromName: 'Priya', subject: 'Hi', bodyText: 'Hello' } });
   assert.match(sumPrompt.userPrompt, /<UNTRUSTED_EMAIL_DATA>/);
+
+  // Scenario-aware Layer 1 fallback strips instruction prefixes instead of parroting "regarding Write an email..."
+  const leaveDraft = buildFallbackTemplate('email', {
+    prompt: 'Write an email to my manager requesting leave tomorrow',
+    style: 'Professional',
+    recipientName: 'Manager',
+    senderName: 'Sam'
+  });
+  assert.match(leaveDraft.subject, /Leave Request/i);
+  assert.ok(!/regarding write an email/i.test(leaveDraft.body));
+  assert.match(leaveDraft.body, /tomorrow/i);
 });

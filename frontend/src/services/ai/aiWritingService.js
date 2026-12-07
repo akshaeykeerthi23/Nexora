@@ -265,7 +265,7 @@ export async function generateAssistantEmail({
   signal = null,
   onToken
 }) {
-  const promptPayload = buildAssistantPrompt({ instruction, conversationHistory, senderName });
+  const promptPayload = buildAssistantPrompt({ instruction, conversationHistory, style, senderName });
   const outcome = await generateWithPriority({
     aiState,
     promptPayload,

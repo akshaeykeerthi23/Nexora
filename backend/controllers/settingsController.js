@@ -14,7 +14,7 @@ const DEFAULT_SETTINGS = {
   localAiEnabled: false,
   cloudAiEnabled: true,
   cloudAiConsent: false,
-  aiModelId: 'SmolLM2-360M-Instruct-q4f16_1-MLC'
+  aiModelId: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC'
 };
 
 export async function getSettings(req, res) {

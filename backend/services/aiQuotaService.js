@@ -43,10 +43,17 @@ export function getCloudAiConfig(env = process.env) {
   const adminFlag = String(env.AI_CLOUD_ENABLED ?? 'true').trim().toLowerCase();
   const adminEnabled = !['false', '0', 'off', 'no', 'disabled'].includes(adminFlag);
   const provider = String(env.AI_CLOUD_PROVIDER || 'gemini').trim().toLowerCase();
-  const apiKey = String(env.GEMINI_API_KEY || '').trim();
-  const placeholderKey = /your_gemini_api_key|replace_with|placeholder/i.test(apiKey);
-  const configured = Boolean(apiKey && !placeholderKey && provider === 'gemini');
-  const model = String(env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+
+  const geminiKey = String(env.GEMINI_API_KEY || '').trim();
+  const groqKey = String(env.GROQ_API_KEY || '').trim();
+  const apiKey = provider === 'groq' ? groqKey : geminiKey;
+  const placeholderKey = /your_gemini_api_key|your_groq_api_key|replace_with|placeholder/i.test(apiKey);
+  const configured = Boolean(apiKey && !placeholderKey && (provider === 'gemini' || provider === 'groq'));
+
+  const model =
+    provider === 'groq'
+      ? String(env.GROQ_MODEL || 'llama-3.1-8b-instant').trim()
+      : String(env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
 
   return {
     adminEnabled,
@@ -57,7 +64,7 @@ export function getCloudAiConfig(env = process.env) {
     userDailyLimit: parseBoundedInt(env.AI_USER_DAILY_LIMIT, 25, 1, 5000),
     globalDailyLimit: parseBoundedInt(env.AI_GLOBAL_DAILY_LIMIT, 250, 1, 100000),
     userMinuteLimit: parseBoundedInt(env.AI_USER_MINUTE_LIMIT, 6, 1, 120),
-    maxOutputTokens: parseBoundedInt(env.AI_MAX_OUTPUT_TOKENS, 360, 64, 512),
+    maxOutputTokens: parseBoundedInt(env.AI_MAX_OUTPUT_TOKENS, 460, 64, 700),
     timeoutMs: parseBoundedInt(env.AI_REQUEST_TIMEOUT_MS, 12000, 2000, 30000)
   };
 }

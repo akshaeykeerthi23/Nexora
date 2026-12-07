@@ -24,24 +24,9 @@ async function getWebLLM() {
   return await webllmModulePromise;
 }
 
-export const DEFAULT_AI_MODEL_ID = 'SmolLM2-360M-Instruct-q4f16_1-MLC';
+export const DEFAULT_AI_MODEL_ID = 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
 
 export const AI_MODELS = [
-  {
-    id: 'SmolLM2-360M-Instruct-q4f16_1-MLC',
-    f32FallbackId: 'SmolLM2-360M-Instruct-q4f32_1-MLC',
-    name: 'SmolLM2 360M Instruct',
-    provider: 'HuggingFace (MLC WebGPU)',
-    runtime: 'webllm',
-    supportsCpuWasm: false,
-    badge: 'Recommended Light',
-    approxDownload: '~250 MB',
-    approxDownloadMB: 250,
-    vramMB: 376,
-    speed: 'Very Fast',
-    description:
-      'Ultra-compact quantized WebGPU model (~250 MB) for fast in-browser drafting on capable GPUs.'
-  },
   {
     id: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',
     f32FallbackId: 'Qwen2.5-0.5B-Instruct-q4f32_1-MLC',
@@ -49,13 +34,13 @@ export const AI_MODELS = [
     provider: 'Alibaba Qwen (MLC WebGPU)',
     runtime: 'webllm',
     supportsCpuWasm: false,
-    badge: 'Compact Balanced',
+    badge: 'Recommended Compact',
     approxDownload: '~390 MB',
     approxDownloadMB: 390,
     vramMB: 945,
     speed: 'Fast',
     description:
-      'Balanced compact WebGPU model (~390 MB) for structured emails, letters, and tone adjustments.'
+      'Recommended compact WebGPU model (~390 MB) with strong instruction-following for natural emails & formal letters.'
   },
   {
     id: 'Llama-3.2-1B-Instruct-q4f16_1-MLC',
@@ -64,13 +49,43 @@ export const AI_MODELS = [
     provider: 'Meta (MLC WebGPU)',
     runtime: 'webllm',
     supportsCpuWasm: false,
-    badge: 'Extended Quality',
+    badge: 'High Accuracy',
     approxDownload: '~700 MB',
     approxDownloadMB: 700,
     vramMB: 879,
-    speed: 'Moderate',
+    speed: 'Fast',
     description:
-      'Optional larger WebGPU model (~700 MB download) for devices with plenty of memory and fast broadband.'
+      'Higher-accuracy local WebGPU model (~700 MB) for richer phrasing, nuanced rewrites, and crisp summaries.'
+  },
+  {
+    id: 'gemma3-1b-it-q4f16_1-MLC',
+    f32FallbackId: 'Llama-3.2-1B-Instruct-q4f32_1-MLC',
+    name: 'Gemma 3 1B Instruct',
+    provider: 'Google (MLC WebGPU)',
+    runtime: 'webllm',
+    supportsCpuWasm: false,
+    badge: 'Rich Writing',
+    approxDownload: '~650 MB',
+    approxDownloadMB: 650,
+    vramMB: 711,
+    speed: 'Fast',
+    description:
+      'Compact Google Gemma 3 1B instruction model (~650 MB, ~711 MB VRAM) tailored for natural correspondence.'
+  },
+  {
+    id: 'SmolLM2-360M-Instruct-q4f16_1-MLC',
+    f32FallbackId: 'SmolLM2-360M-Instruct-q4f32_1-MLC',
+    name: 'SmolLM2 360M Instruct',
+    provider: 'HuggingFace (MLC WebGPU)',
+    runtime: 'webllm',
+    supportsCpuWasm: false,
+    badge: 'Ultra Light',
+    approxDownload: '~250 MB',
+    approxDownloadMB: 250,
+    vramMB: 376,
+    speed: 'Very Fast',
+    description:
+      'Smallest WebGPU model (~250 MB) for minimal bandwidth and fast short replies.'
   },
   {
     id: 'Xenova/LaMini-Flan-T5-77M',

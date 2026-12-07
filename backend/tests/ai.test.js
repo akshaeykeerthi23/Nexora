@@ -96,10 +96,41 @@ test('Gemini Cloud AI passes API key only in headers, uses bounded tokens, and r
   assert.equal(capturedHeaders['x-goog-api-key'], fakeKey);
   assert.ok(capturedBody.generationConfig.maxOutputTokens <= 300);
 
-  const redacted = redactAiSecrets(`Error using key ${fakeKey} and Bearer tok_12345`);
+  const redacted = redactAiSecrets(`Error using key ${fakeKey}, gsk_TestGroqSecretKey1234567890, and Bearer tok_12345`);
   assert.ok(!redacted.includes(fakeKey));
+  assert.ok(!redacted.includes('gsk_TestGroqSecretKey1234567890'));
   assert.match(redacted, /\[REDACTED_KEY\]/);
   assert.match(redacted, /Bearer \[REDACTED\]/);
+
+  // Explicit free Groq provider works strictly via Bearer header without switching providers automatically
+  let groqUrl = '';
+  let groqAuth = '';
+  const groqOut = await generateWithFreeCloudAi(
+    { task: 'write_email', prompt: 'Thank team for launch', style: 'Friendly' },
+    {
+      env: {
+        AI_CLOUD_ENABLED: 'true',
+        AI_CLOUD_PROVIDER: 'groq',
+        GROQ_API_KEY: 'gsk_TestGroqSecretKey1234567890',
+        GROQ_MODEL: 'llama-3.1-8b-instant'
+      },
+      fetchImpl: async (url, init) => {
+        groqUrl = url;
+        groqAuth = init.headers.Authorization;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [{ message: { content: 'Subject: Great Launch!\n\nHi team,\n\nThanks for shipping cleanly!\n\nWarm regards,\nAlex' } }]
+          })
+        };
+      }
+    }
+  );
+  assert.equal(groqUrl, 'https://api.groq.com/openai/v1/chat/completions');
+  assert.equal(groqAuth, 'Bearer gsk_TestGroqSecretKey1234567890');
+  assert.equal(groqOut.provider, 'groq');
+  assert.match(groqOut.text, /Great Launch!/);
 });
 
 test('Per-user daily, global daily, burst rate limits, and upstream 429 are strictly enforced', async () => {

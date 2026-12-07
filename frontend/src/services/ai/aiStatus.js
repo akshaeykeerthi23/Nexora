@@ -80,6 +80,9 @@ export function resolveAIStatusSummary(aiState = {}) {
   return {
     code: 'basic',
     label: 'Using basic email assistant',
-    detail: 'Zero-LLM templates, grammar cleanup, and deterministic scheduling active.'
+    detail:
+      cloud && cloud.configured === false
+        ? 'Cloud AI key not set on server; load optional Local AI or use smart offline templates.'
+        : 'Zero-LLM smart templates, grammar cleanup, and deterministic scheduling active.'
   };
 }
