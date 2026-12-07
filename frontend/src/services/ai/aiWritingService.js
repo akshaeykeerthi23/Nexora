@@ -1,4 +1,5 @@
 import webllmManager from './webllmService.js';
+import cloudAiService from './cloudAiService.js';
 import {
   buildAssistantPrompt,
   buildEmailWriterPrompt,
@@ -6,10 +7,13 @@ import {
   buildLetterPrompt,
   buildNaturalSchedulePrompt,
   buildSmartReplyPrompt,
-  buildWritingToolPrompt,
-  neutralizeUntrustedEmailText
+  buildSummarizePrompt,
+  buildWritingToolPrompt
 } from './aiPromptService.js';
 import { parseNaturalScheduleText } from './nlDateParser.js';
+
+import { resolveAIStatusSummary } from './aiStatus.js';
+export { resolveAIStatusSummary };
 
 /**
  * Escapes plain text and preserves line breaks as clean, XSS-safe HTML paragraphs for ComposeModal.
@@ -27,7 +31,7 @@ export function plainTextToSafeHtml(text = '') {
 }
 
 /**
- * Converts HTML from Compose editor back into clean plain text before passing to LLM.
+ * Converts HTML from Compose editor back into clean plain text before passing to AI.
  */
 export function htmlToPlainText(html = '') {
   return String(html || '')
@@ -71,58 +75,232 @@ export function parseSubjectAndBody(rawOutput = '', fallbackSubject = '') {
   };
 }
 
-function shouldUseLocalAI(aiState) {
-  return Boolean(aiState?.aiEnabled !== false && aiState?.webgpu?.supported !== false);
+function shouldAttemptLocalAI(aiState) {
+  if (!aiState || aiState.aiEnabled === false) return false;
+  if (aiState.localAiRunner) return true;
+  if (aiState.localAiEnabled === false) return false;
+  // Never block an interactive Generate click waiting to download/initialize an unloaded local model;
+  // only route to Local AI when the model is already loaded & ready in the Web Worker.
+  if (aiState.status === 'ready') return true;
+  if (aiState.forceLocalAttempt === true && aiState.webgpu?.supported === true) return true;
+  return false;
 }
 
-async function generateWithFallback({ aiState, promptPayload, temperature, maxTokens, onToken, fallbackFn }) {
-  if (!shouldUseLocalAI(aiState)) {
+function canAttemptCloudAI(aiState) {
+  if (!aiState || aiState.aiEnabled === false || aiState.cloudAiEnabled === false) return false;
+  const cloud = aiState.cloudStatus;
+  if (!cloud) return Boolean(aiState.cloudAiRunner);
+  if (cloud.adminEnabled === false || cloud.configured === false || cloud.userEnabled === false) {
+    return false;
+  }
+  if (cloud.statusCode === 'limit_reached' || cloud.userRemaining === 0 || cloud.globalRemaining === 0) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Orchestrates the 3-Layer Fallback Hierarchy:
+ *   1. User-selected Local AI (if enabled/ready on capable hardware)
+ *   2. Free Cloud AI (if enabled, configured, consented for private text, and within free quota)
+ *   3. Layer 1 Native JavaScript templates & deterministic utilities
+ */
+async function generateWithPriority({
+  aiState,
+  promptPayload,
+  cloudPayload,
+  temperature,
+  maxTokens,
+  onToken,
+  fallbackFn,
+  isPrivateContent = false,
+  signal = null
+}) {
+  if (aiState?.aiEnabled === false) {
     return {
       result: fallbackFn(),
+      provider: 'basic',
+      providerLabel: 'Basic Email Assistant',
       usedFallback: true,
-      fallbackReason: aiState?.aiEnabled === false ? 'AI is disabled in Settings.' : aiState?.webgpu?.reason
+      fallbackReason: 'AI is turned off in Settings; using basic email assistant.',
+      needsPrivacyConsent: false
     };
   }
 
-  try {
-    const raw = await webllmManager.generate({
-      ...promptPayload,
-      temperature,
-      maxTokens,
-      preferredModelId: aiState?.selectedModelId,
-      onToken
-    });
-    return { raw, usedFallback: false };
-  } catch (err) {
-    return {
-      result: fallbackFn(),
-      usedFallback: true,
-      fallbackReason: err?.message || 'Local WebGPU model unavailable.'
-    };
+  let localFailureReason = '';
+
+  // Priority 1: Local AI (only if loaded/ready off the main thread)
+  if (shouldAttemptLocalAI(aiState)) {
+    try {
+      const runner = aiState?.localAiRunner || webllmManager;
+      const raw = await runner.generate({
+        ...promptPayload,
+        temperature,
+        maxTokens,
+        preferredModelId: aiState?.selectedModelId,
+        onToken
+      });
+
+      if (raw && String(raw).trim()) {
+        return {
+          raw,
+          provider: 'local',
+          providerLabel: 'Local AI',
+          usedFallback: false,
+          fallbackReason: '',
+          needsPrivacyConsent: false
+        };
+      }
+      localFailureReason = 'Local AI returned an empty response.';
+    } catch (err) {
+      if (err?.code === 'REQUEST_CANCELLED' || signal?.aborted) {
+        throw err;
+      }
+      localFailureReason = err?.message || 'Local AI unavailable.';
+    }
   }
+
+  // Priority 2: Free Cloud AI (if permitted, configured, and within free quota)
+  if (canAttemptCloudAI(aiState)) {
+    const consentGranted = Boolean(
+      aiState?.cloudAiConsent === true || cloudPayload?.privacyConsentConfirmed === true
+    );
+
+    if (isPrivateContent && !consentGranted) {
+      return {
+        result: fallbackFn(),
+        provider: 'basic',
+        providerLabel: 'Basic Email Assistant',
+        usedFallback: true,
+        fallbackReason:
+          'Cloud AI requires your permission before processing private email text — using basic offline assistant.',
+        needsPrivacyConsent: true
+      };
+    }
+
+    try {
+      const assistFn = aiState?.cloudAiRunner || cloudAiService.assist;
+      const cloudRes = await assistFn(
+        {
+          ...cloudPayload,
+          privacyConsentConfirmed: consentGranted
+        },
+        { signal }
+      );
+
+      if (cloudRes?.quota && typeof aiState?.onCloudQuotaUpdate === 'function') {
+        aiState.onCloudQuotaUpdate(cloudRes.quota);
+      }
+
+      if (cloudRes?.text) {
+        return {
+          raw: cloudRes.text,
+          provider: 'cloud',
+          providerLabel: 'Free Cloud AI',
+          usedFallback: false,
+          fallbackReason: '',
+          quota: cloudRes.quota,
+          needsPrivacyConsent: false
+        };
+      }
+    } catch (err) {
+      if (err?.code === 'REQUEST_CANCELLED') {
+        throw err;
+      }
+
+      if (typeof aiState?.onCloudError === 'function') {
+        aiState.onCloudError(err);
+      }
+
+      const code = err?.code;
+      const reason =
+        code === 'AI_LIMIT_REACHED' || code === 'AI_RATE_LIMITED'
+          ? 'Free AI limit reached — using basic email assistant.'
+          : code === 'CLOUD_PRIVACY_CONSENT_REQUIRED'
+          ? 'Cloud AI consent required for private email text — using basic assistant.'
+          : err?.message || 'AI temporarily unavailable — using basic email assistant.';
+
+      return {
+        result: fallbackFn(),
+        provider: 'basic',
+        providerLabel: 'Basic Email Assistant',
+        usedFallback: true,
+        fallbackReason: reason,
+        needsPrivacyConsent: code === 'CLOUD_PRIVACY_CONSENT_REQUIRED',
+        cloudErrorCode: code
+      };
+    }
+  }
+
+  // Priority 3: Always-available Layer 1 Native JavaScript templates & tools
+  const cloud = aiState?.cloudStatus;
+  let fallbackReason = localFailureReason;
+  if (!fallbackReason) {
+    if (cloud?.statusCode === 'limit_reached' || cloud?.userRemaining === 0 || cloud?.globalRemaining === 0) {
+      fallbackReason = 'Free AI limit reached — using basic email assistant.';
+    } else if (aiState?.cloudAiEnabled === false) {
+      fallbackReason = 'Cloud AI disabled in Settings — using basic email assistant.';
+    } else {
+      fallbackReason = 'Using basic email assistant.';
+    }
+  }
+
+  return {
+    result: fallbackFn(),
+    provider: 'basic',
+    providerLabel: 'Basic Email Assistant',
+    usedFallback: true,
+    fallbackReason,
+    needsPrivacyConsent: false
+  };
 }
 
 export async function generateAssistantEmail({
   instruction,
   conversationHistory = [],
   senderName = '[Your Name]',
+  style = 'Professional',
   aiState,
+  privacyConsentConfirmed = false,
+  signal = null,
   onToken
 }) {
   const promptPayload = buildAssistantPrompt({ instruction, conversationHistory, senderName });
-  const outcome = await generateWithFallback({
+  const outcome = await generateWithPriority({
     aiState,
     promptPayload,
-    temperature: 0.55,
-    maxTokens: 700,
+    cloudPayload: {
+      task: 'write_email',
+      prompt: instruction,
+      style,
+      senderName,
+      privacyConsentConfirmed
+    },
+    temperature: 0.45,
+    maxTokens: 280,
     onToken,
-    fallbackFn: () => buildFallbackTemplate('email', { prompt: instruction, senderName })
+    signal,
+    isPrivateContent: false,
+    fallbackFn: () => buildFallbackTemplate('email', { prompt: instruction, style, senderName })
   });
 
   if (outcome.usedFallback) {
-    return { ...outcome.result, usedFallback: true, fallbackReason: outcome.fallbackReason };
+    return {
+      ...outcome.result,
+      provider: outcome.provider,
+      providerLabel: outcome.providerLabel,
+      usedFallback: true,
+      fallbackReason: outcome.fallbackReason,
+      needsPrivacyConsent: outcome.needsPrivacyConsent
+    };
   }
-  return { ...parseSubjectAndBody(outcome.raw), usedFallback: false };
+  return {
+    ...parseSubjectAndBody(outcome.raw),
+    provider: outcome.provider,
+    providerLabel: outcome.providerLabel,
+    quota: outcome.quota,
+    usedFallback: false
+  };
 }
 
 export async function generateStructuredEmail({
@@ -136,6 +314,8 @@ export async function generateStructuredEmail({
   additionalInstructions,
   senderName,
   aiState,
+  privacyConsentConfirmed = false,
+  signal = null,
   onToken
 }) {
   const promptPayload = buildEmailWriterPrompt({
@@ -150,12 +330,24 @@ export async function generateStructuredEmail({
     senderName
   });
 
-  const outcome = await generateWithFallback({
+  const outcome = await generateWithPriority({
     aiState,
     promptPayload,
-    temperature: 0.5,
-    maxTokens: 750,
+    cloudPayload: {
+      task: 'write_email',
+      prompt: prompt || purpose,
+      style,
+      recipientName,
+      recipientTitle: recipientRole,
+      importantDetails,
+      senderName,
+      privacyConsentConfirmed
+    },
+    temperature: 0.45,
+    maxTokens: 300,
     onToken,
+    signal,
+    isPrivateContent: false,
     fallbackFn: () =>
       buildFallbackTemplate('email', {
         prompt,
@@ -168,9 +360,22 @@ export async function generateStructuredEmail({
   });
 
   if (outcome.usedFallback) {
-    return { ...outcome.result, usedFallback: true, fallbackReason: outcome.fallbackReason };
+    return {
+      ...outcome.result,
+      provider: outcome.provider,
+      providerLabel: outcome.providerLabel,
+      usedFallback: true,
+      fallbackReason: outcome.fallbackReason,
+      needsPrivacyConsent: outcome.needsPrivacyConsent
+    };
   }
-  return { ...parseSubjectAndBody(outcome.raw, purpose || prompt), usedFallback: false };
+  return {
+    ...parseSubjectAndBody(outcome.raw, purpose || prompt),
+    provider: outcome.provider,
+    providerLabel: outcome.providerLabel,
+    quota: outcome.quota,
+    usedFallback: false
+  };
 }
 
 export async function generateLetter({
@@ -181,6 +386,8 @@ export async function generateLetter({
   senderName,
   importantDetails,
   aiState,
+  privacyConsentConfirmed = false,
+  signal = null,
   onToken
 }) {
   const promptPayload = buildLetterPrompt({
@@ -192,12 +399,24 @@ export async function generateLetter({
     importantDetails
   });
 
-  const outcome = await generateWithFallback({
+  const outcome = await generateWithPriority({
     aiState,
     promptPayload,
-    temperature: 0.45,
-    maxTokens: 850,
+    cloudPayload: {
+      task: 'write_letter',
+      letterType,
+      prompt,
+      recipientName,
+      recipientTitle,
+      senderName,
+      importantDetails,
+      privacyConsentConfirmed
+    },
+    temperature: 0.4,
+    maxTokens: 320,
     onToken,
+    signal,
+    isPrivateContent: false,
     fallbackFn: () =>
       buildFallbackTemplate('letter', {
         letterType,
@@ -212,11 +431,20 @@ export async function generateLetter({
   if (outcome.usedFallback) {
     return {
       letterText: outcome.result,
+      provider: outcome.provider,
+      providerLabel: outcome.providerLabel,
       usedFallback: true,
-      fallbackReason: outcome.fallbackReason
+      fallbackReason: outcome.fallbackReason,
+      needsPrivacyConsent: outcome.needsPrivacyConsent
     };
   }
-  return { letterText: outcome.raw.trim(), usedFallback: false };
+  return {
+    letterText: outcome.raw.trim(),
+    provider: outcome.provider,
+    providerLabel: outcome.providerLabel,
+    quota: outcome.quota,
+    usedFallback: false
+  };
 }
 
 export async function runWritingTool({
@@ -224,26 +452,58 @@ export async function runWritingTool({
   text,
   subject,
   targetTone,
+  senderName = '[Your Name]',
   aiState,
+  privacyConsentConfirmed = false,
+  signal = null,
   onToken
 }) {
   const promptPayload = buildWritingToolPrompt({ tool, text, subject, targetTone });
 
-  const outcome = await generateWithFallback({
+  const outcome = await generateWithPriority({
     aiState,
     promptPayload,
-    temperature: tool === 'fix_grammar' ? 0.2 : 0.45,
-    maxTokens: tool === 'generate_subject' ? 120 : 650,
+    cloudPayload: {
+      task: tool,
+      text,
+      subject,
+      tone: targetTone,
+      senderName,
+      privacyConsentConfirmed
+    },
+    temperature: tool === 'fix_grammar' ? 0.2 : 0.4,
+    maxTokens: tool === 'generate_subject' ? 80 : 260,
     onToken,
-    fallbackFn: () => buildFallbackTemplate('rewrite', { tool, text, subject, targetTone })
+    signal,
+    isPrivateContent: true,
+    fallbackFn: () => buildFallbackTemplate('rewrite', { tool, text, subject, targetTone, senderName })
   });
 
   if (outcome.usedFallback) {
+    if (tool === 'generate_subject') {
+      const suggestions = String(outcome.result || '')
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 3);
+      return {
+        text: suggestions[0] || 'Follow-up',
+        suggestions: suggestions.length ? suggestions : ['Follow-up'],
+        provider: outcome.provider,
+        providerLabel: outcome.providerLabel,
+        usedFallback: true,
+        fallbackReason: outcome.fallbackReason,
+        needsPrivacyConsent: outcome.needsPrivacyConsent
+      };
+    }
+
     return {
       text: outcome.result,
-      suggestions: tool === 'generate_subject' ? [outcome.result] : undefined,
+      provider: outcome.provider,
+      providerLabel: outcome.providerLabel,
       usedFallback: true,
-      fallbackReason: outcome.fallbackReason
+      fallbackReason: outcome.fallbackReason,
+      needsPrivacyConsent: outcome.needsPrivacyConsent
     };
   }
 
@@ -258,11 +518,20 @@ export async function runWritingTool({
     return {
       text: suggestions[0] || 'Follow-up',
       suggestions,
+      provider: outcome.provider,
+      providerLabel: outcome.providerLabel,
+      quota: outcome.quota,
       usedFallback: false
     };
   }
 
-  return { text: cleaned, usedFallback: false };
+  return {
+    text: cleaned,
+    provider: outcome.provider,
+    providerLabel: outcome.providerLabel,
+    quota: outcome.quota,
+    usedFallback: false
+  };
 }
 
 export async function generateSmartReply({
@@ -270,6 +539,8 @@ export async function generateSmartReply({
   style = 'Professional',
   senderName = '[Your Name]',
   aiState,
+  privacyConsentConfirmed = false,
+  signal = null,
   onToken
 }) {
   const replySubject = incomingEmail?.subject?.startsWith('Re:')
@@ -278,12 +549,28 @@ export async function generateSmartReply({
 
   const promptPayload = buildSmartReplyPrompt({ incomingEmail, style, senderName });
 
-  const outcome = await generateWithFallback({
+  const outcome = await generateWithPriority({
     aiState,
     promptPayload,
+    cloudPayload: {
+      task: 'smart_reply',
+      style,
+      senderName,
+      incomingEmail: {
+        fromName: incomingEmail?.fromName,
+        fromEmail: incomingEmail?.fromEmail,
+        subject: incomingEmail?.subject,
+        bodyText:
+          incomingEmail?.bodyText ||
+          htmlToPlainText(incomingEmail?.bodyHtml || '')
+      },
+      privacyConsentConfirmed
+    },
     temperature: 0.45,
-    maxTokens: style === 'Short' ? 220 : 500,
+    maxTokens: style === 'Short' ? 140 : 220,
     onToken,
+    signal,
+    isPrivateContent: true,
     fallbackFn: () => buildFallbackTemplate('smart_reply', { incomingEmail, style, senderName })
   });
 
@@ -291,20 +578,79 @@ export async function generateSmartReply({
     return {
       subject: replySubject,
       body: outcome.result,
+      provider: outcome.provider,
+      providerLabel: outcome.providerLabel,
       usedFallback: true,
-      fallbackReason: outcome.fallbackReason
+      fallbackReason: outcome.fallbackReason,
+      needsPrivacyConsent: outcome.needsPrivacyConsent
     };
   }
 
   return {
     subject: replySubject,
     body: outcome.raw.replace(/^```[\w]*\n?/gm, '').replace(/```$/gm, '').trim(),
+    provider: outcome.provider,
+    providerLabel: outcome.providerLabel,
+    quota: outcome.quota,
+    usedFallback: false
+  };
+}
+
+export async function summarizeEmail({
+  incomingEmail,
+  aiState,
+  privacyConsentConfirmed = false,
+  signal = null,
+  onToken
+}) {
+  const promptPayload = buildSummarizePrompt({ incomingEmail });
+
+  const outcome = await generateWithPriority({
+    aiState,
+    promptPayload,
+    cloudPayload: {
+      task: 'summarize',
+      incomingEmail: {
+        fromName: incomingEmail?.fromName,
+        fromEmail: incomingEmail?.fromEmail,
+        subject: incomingEmail?.subject,
+        bodyText:
+          incomingEmail?.bodyText ||
+          htmlToPlainText(incomingEmail?.bodyHtml || '')
+      },
+      privacyConsentConfirmed
+    },
+    temperature: 0.2,
+    maxTokens: 160,
+    onToken,
+    signal,
+    isPrivateContent: true,
+    fallbackFn: () => buildFallbackTemplate('summarize', { incomingEmail })
+  });
+
+  if (outcome.usedFallback) {
+    return {
+      summary: outcome.result,
+      provider: outcome.provider,
+      providerLabel: outcome.providerLabel,
+      usedFallback: true,
+      fallbackReason: outcome.fallbackReason,
+      needsPrivacyConsent: outcome.needsPrivacyConsent
+    };
+  }
+
+  return {
+    summary: outcome.raw.replace(/^```[\w]*\n?/gm, '').replace(/```$/gm, '').trim(),
+    provider: outcome.provider,
+    providerLabel: outcome.providerLabel,
+    quota: outcome.quota,
     usedFallback: false
   };
 }
 
 /**
- * Combines optional local AI extraction with strict deterministic date/email parsing.
+ * Combines optional local AI extraction (when already active) with strict deterministic date/email parsing.
+ * Scheduling never depends on AI availability.
  */
 export async function interpretNaturalScheduleInstruction({
   instruction,
@@ -325,7 +671,7 @@ export async function interpretNaturalScheduleInstruction({
 
   if (
     useModelIfReady &&
-    shouldUseLocalAI(aiState) &&
+    aiState?.aiEnabled !== false &&
     aiState?.status === 'ready'
   ) {
     try {
@@ -333,7 +679,7 @@ export async function interpretNaturalScheduleInstruction({
       const raw = await webllmManager.generate({
         ...promptPayload,
         temperature: 0.1,
-        maxTokens: 320,
+        maxTokens: 240,
         preferredModelId: aiState?.selectedModelId
       });
       const jsonMatch = raw.match(/\{[\s\S]*\}/);
@@ -348,22 +694,18 @@ export async function interpretNaturalScheduleInstruction({
         aiUsed = true;
       }
     } catch {
-      // Deterministic fallback runs seamlessly below
+      // Deterministic parser handles all schedule parsing reliably
     }
   }
 
-  // Deterministic parsing ALWAYS controls actual date/time resolution
-  let deterministic = parseNaturalScheduleText(extracted.schedulePhrase, { timezone });
-  if (!deterministic.success && extracted.schedulePhrase !== instruction) {
-    deterministic = parseNaturalScheduleText(instruction, { timezone });
+  let parsedSchedule = parseNaturalScheduleText(extracted.schedulePhrase, { timezone });
+  if (!parsedSchedule.success && extracted.schedulePhrase !== instruction) {
+    parsedSchedule = parseNaturalScheduleText(instruction, { timezone });
   }
 
   return {
-    extracted: {
-      ...extracted,
-      subject: neutralizeUntrustedEmailText(extracted.subject, 300)
-    },
-    schedule: deterministic,
+    extracted,
+    schedule: parsedSchedule,
     aiUsed
   };
 }

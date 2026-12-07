@@ -261,7 +261,30 @@ export function parseNaturalScheduleText(
 
   const nowParts = getZonedParts(now, tz);
   const nowDow = new Date(Date.UTC(nowParts.year, nowParts.month - 1, nowParts.day)).getUTCDay();
-  const timeInfo = extractTime(input) || { hour: 9, minute: 0, explicit: false };
+  const extractedTime = extractTime(input);
+  const hadExplicitTime = Boolean(extractedTime?.explicit);
+  const timeInfo = extractedTime || { hour: 9, minute: 0, explicit: false, ambiguous12Hour: false };
+  const ambiguityMeta = (() => {
+    if (!extractedTime) {
+      return {
+        ambiguous: true,
+        ambiguityReason: 'No specific clock time was specified — defaulted to 9:00 AM. Please confirm.'
+      };
+    }
+    if (extractedTime.ambiguous12Hour && !/\b(tonight|evening|afternoon|night|morning)\b/i.test(input)) {
+      return {
+        ambiguous: true,
+        ambiguityReason: 'AM/PM was not specified — please confirm the interpreted time.'
+      };
+    }
+    if (!hadExplicitTime) {
+      return {
+        ambiguous: true,
+        ambiguityReason: 'Interpreted time of day — please confirm before scheduling.'
+      };
+    }
+    return { ambiguous: false, ambiguityReason: '' };
+  })();
 
   const monthsPattern = Object.keys(MONTHS).join('|');
   const mdyMatch = input.match(
@@ -290,7 +313,7 @@ export function parseNaturalScheduleText(
           tz
         );
       }
-      return buildResult(candidate, tz, now);
+      return buildResult(candidate, tz, now, ambiguityMeta);
     }
   }
 
@@ -306,7 +329,7 @@ export function parseNaturalScheduleText(
       },
       tz
     );
-    return buildResult(candidate, tz, now);
+    return buildResult(candidate, tz, now, ambiguityMeta);
   }
 
   const futureEffectiveHour =
@@ -316,17 +339,17 @@ export function parseNaturalScheduleText(
 
   if (/\bday after tomorrow\b/i.test(input)) {
     const d = addDays(nowParts, 2);
-    return buildResult(zonedWallClockToUtc({ ...d, hour: futureEffectiveHour, minute: timeInfo.minute }, tz), tz, now);
+    return buildResult(zonedWallClockToUtc({ ...d, hour: futureEffectiveHour, minute: timeInfo.minute }, tz), tz, now, ambiguityMeta);
   }
 
   if (/\btomorrow\b/i.test(input)) {
     const d = addDays(nowParts, 1);
-    return buildResult(zonedWallClockToUtc({ ...d, hour: futureEffectiveHour, minute: timeInfo.minute }, tz), tz, now);
+    return buildResult(zonedWallClockToUtc({ ...d, hour: futureEffectiveHour, minute: timeInfo.minute }, tz), tz, now, ambiguityMeta);
   }
 
   if (/\b(today|tonight|this evening|this afternoon|this morning)\b/i.test(input)) {
     const candidate = resolveSameDayCandidate(nowParts, timeInfo, tz, now, input);
-    return buildResult(candidate, tz, now);
+    return buildResult(candidate, tz, now, ambiguityMeta);
   }
 
   const weekdayPattern = Object.keys(WEEKDAYS).join('|');
@@ -349,7 +372,7 @@ export function parseNaturalScheduleText(
       const nextWeek = addDays(nowParts, 7);
       candidate = zonedWallClockToUtc({ ...nextWeek, hour: futureEffectiveHour, minute: timeInfo.minute }, tz);
     }
-    return buildResult(candidate, tz, now);
+    return buildResult(candidate, tz, now, ambiguityMeta);
   }
 
   if (timeInfo && (timeInfo.explicit || /\b(morning|afternoon|evening|night|noon)\b/i.test(input))) {
@@ -358,7 +381,7 @@ export function parseNaturalScheduleText(
       const tomorrow = addDays(nowParts, 1);
       candidate = zonedWallClockToUtc({ ...tomorrow, hour: futureEffectiveHour, minute: timeInfo.minute }, tz);
     }
-    return buildResult(candidate, tz, now);
+    return buildResult(candidate, tz, now, ambiguityMeta);
   }
 
   return {
@@ -367,7 +390,7 @@ export function parseNaturalScheduleText(
   };
 }
 
-function buildResult(candidate, timezone, now) {
+function buildResult(candidate, timezone, now, ambiguityMeta = { ambiguous: false, ambiguityReason: '' }) {
   if (Number.isNaN(candidate.getTime())) {
     return { success: false, error: 'Invalid date value.' };
   }
@@ -383,6 +406,8 @@ function buildResult(candidate, timezone, now) {
     scheduledAt: candidate,
     scheduledAtIso: candidate.toISOString(),
     timezone,
+    ambiguous: Boolean(ambiguityMeta?.ambiguous),
+    ambiguityReason: ambiguityMeta?.ambiguityReason || '',
     ...formatted
   };
 }

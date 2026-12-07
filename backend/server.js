@@ -16,6 +16,7 @@ import authRoutes from './routes/authRoutes.js';
 import emailRoutes from './routes/emailRoutes.js';
 import settingsRoutes from './routes/settingsRoutes.js';
 import scheduledEmailRoutes from './routes/scheduledEmailRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
 import { handleGoogleCallback } from './controllers/authController.js';
 import { renderSpaWithPublicFallback } from './utils/publicHtml.js';
 import { startInProcessScheduler } from './services/schedulerService.js';
@@ -140,6 +141,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/emails', emailRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/scheduled-emails', scheduledEmailRoutes);
+app.use('/api/ai', aiRoutes);
 
 // 8. Production Static File Serving (Monorepo deployment on Render)
 const frontendDistPath = path.join(rootDir, 'frontend', 'dist');

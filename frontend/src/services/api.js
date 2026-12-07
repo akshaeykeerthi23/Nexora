@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 // Base API URL: relative in production and dev (via Vite proxy)
-const API_BASE_URL = import.meta.env.VITE_API_URL || '';
+const API_BASE_URL = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL) || '';
 
 export const api = axios.create({
   baseURL: API_BASE_URL,

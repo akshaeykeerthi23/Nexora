@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Send, PenSquare, RotateCcw, Loader2, X } from 'lucide-react';
+import React, { useState, useEffect, useRef, startTransition } from 'react';
+import { Send, PenSquare, RotateCcw, Loader2, X, Square, CheckCircle2 } from 'lucide-react';
 import { useAI } from '../../context/AIContext';
 import { useAuth } from '../../context/AuthContext';
 import { useEmails } from '../../context/EmailContext';
@@ -8,6 +8,7 @@ import { SMART_REPLY_STYLES } from '../../services/ai/aiPromptService';
 import { generateSmartReply, plainTextToSafeHtml } from '../../services/ai/aiWritingService';
 import emailService from '../../services/emailService';
 import AIModelStatus from './AIModelStatus';
+import AIPrivacyConsentBanner from './AIPrivacyConsentBanner';
 import { GlassCard, GlassButton, GlassInput, GlassTextarea, glassCx } from '../glass';
 
 export default function AISmartReply({ email, open, onClose }) {
@@ -21,35 +22,92 @@ export default function AISmartReply({ email, open, onClose }) {
   const [replyBody, setReplyBody] = useState('');
   const [generating, setGenerating] = useState(false);
   const [sending, setSending] = useState(false);
+  const [confirmSendStep, setConfirmSendStep] = useState(false);
   const [generated, setGenerated] = useState(false);
+  const [providerMeta, setProviderMeta] = useState(null);
+  const [showConsentPrompt, setShowConsentPrompt] = useState(false);
+
+  const reqSeqRef = useRef(0);
+  const localAbortRef = useRef(null);
 
   useEffect(() => {
+    reqSeqRef.current += 1;
+    localAbortRef.current?.abort();
     setReplyBody('');
     setReplySubject(
       email?.subject?.startsWith('Re:') ? email.subject : `Re: ${email?.subject || ''}`
     );
+    setGenerating(false);
     setGenerated(false);
+    setConfirmSendStep(false);
+    setProviderMeta(null);
+    setShowConsentPrompt(false);
+
+    return () => {
+      reqSeqRef.current += 1;
+      localAbortRef.current?.abort();
+    };
   }, [email?.id, email?.subject]);
 
-  const handleGenerate = async (styleOverride = replyStyle) => {
+  const stopGeneration = () => {
+    reqSeqRef.current += 1;
+    localAbortRef.current?.abort();
+    localAbortRef.current = null;
+    aiState.cancelGeneration();
+    setGenerating(false);
+  };
+
+  const handleGenerate = async (
+    styleOverride = replyStyle,
+    { consentConfirmed = false, forceBasicOffline = false } = {}
+  ) => {
     if (!email) return;
+    const seq = ++reqSeqRef.current;
+    localAbortRef.current?.abort();
+    const controller = new AbortController();
+    localAbortRef.current = controller;
+
     setGenerating(true);
     setReplyStyle(styleOverride);
+    setConfirmSendStep(false);
+    setShowConsentPrompt(false);
+
+    const effectiveAiState = forceBasicOffline
+      ? { ...aiState, cloudAiEnabled: false, localAiEnabled: false, status: 'idle', webgpu: { supported: false } }
+      : aiState;
+
     try {
       const res = await generateSmartReply({
         incomingEmail: email,
         style: styleOverride,
         senderName: user?.displayName || '[Your Name]',
-        aiState,
-        onToken: (acc) => setReplyBody(acc)
+        aiState: effectiveAiState,
+        privacyConsentConfirmed: consentConfirmed || aiState.cloudAiConsent,
+        signal: controller.signal,
+        onToken: (acc) => {
+          if (reqSeqRef.current === seq) startTransition(() => setReplyBody(acc));
+        }
       });
+      if (reqSeqRef.current !== seq) return;
       setReplySubject(res.subject);
       setReplyBody(res.body);
       setGenerated(true);
+      setProviderMeta({
+        providerLabel: res.providerLabel,
+        usedFallback: res.usedFallback,
+        fallbackReason: res.fallbackReason
+      });
+      if (res.needsPrivacyConsent && !forceBasicOffline) {
+        setShowConsentPrompt(true);
+      }
     } catch (err) {
-      error(err?.message || 'Reply generation failed.');
+      if (reqSeqRef.current === seq && err?.code !== 'REQUEST_CANCELLED') {
+        error(err?.message || 'Reply generation failed.');
+      }
     } finally {
-      setGenerating(false);
+      if (reqSeqRef.current === seq) {
+        setGenerating(false);
+      }
     }
   };
 
@@ -66,7 +124,7 @@ export default function AISmartReply({ email, open, onClose }) {
     if (onClose) onClose();
   };
 
-  const handleApprovedSend = async () => {
+  const handleConfirmedSend = async () => {
     if (!email || !replyBody.trim()) return;
     setSending(true);
     try {
@@ -83,6 +141,7 @@ export default function AISmartReply({ email, open, onClose }) {
       await emailService.sendEmail(formData);
       success('Reply sent.');
       setGenerated(false);
+      setConfirmSendStep(false);
       setReplyBody('');
       if (onClose) onClose();
       loadEmails(undefined, undefined, { force: true });
@@ -104,13 +163,27 @@ export default function AISmartReply({ email, open, onClose }) {
         </div>
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => {
+            stopGeneration();
+            onClose?.();
+          }}
           className="p-1.5 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 flex-shrink-0 transition-colors"
           aria-label="Close"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
+
+      {showConsentPrompt && (
+        <AIPrivacyConsentBanner
+          busy={generating}
+          onAllowCloud={async () => {
+            await aiState.updateAISettings({ cloudAiConsent: true });
+            await handleGenerate(replyStyle, { consentConfirmed: true });
+          }}
+          onUseBasic={() => handleGenerate(replyStyle, { forceBasicOffline: true })}
+        />
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -119,7 +192,6 @@ export default function AISmartReply({ email, open, onClose }) {
               key={styleName}
               type="button"
               onClick={() => handleGenerate(styleName)}
-              disabled={generating}
               className={glassCx(
                 'px-2.5 py-1 rounded-xl text-xs font-medium transition-all',
                 replyStyle === styleName
@@ -132,19 +204,40 @@ export default function AISmartReply({ email, open, onClose }) {
           ))}
         </div>
 
-        <GlassButton
-          variant="ai"
-          size="xs"
-          onClick={() => handleGenerate(replyStyle)}
-          disabled={generating}
-        >
-          {generating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
-          <span>{generated ? 'Regenerate' : 'Generate'}</span>
-        </GlassButton>
+        {generating ? (
+          <GlassButton variant="danger" size="xs" onClick={() => stopGeneration()}>
+            <Square className="w-3 h-3 fill-current" />
+            <span>Stop</span>
+          </GlassButton>
+        ) : (
+          <GlassButton
+            variant="ai"
+            size="xs"
+            onClick={() => handleGenerate(replyStyle)}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>{generated ? 'Regenerate' : 'Generate'}</span>
+          </GlassButton>
+        )}
       </div>
+
+      {generating && !replyBody && (
+        <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] py-1">
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-nexora-violet" />
+          <span>Drafting reply...</span>
+        </div>
+      )}
 
       {(generated || generating || replyBody) && (
         <div className="space-y-2.5">
+          {providerMeta && (
+            <p className="text-[11px] text-[var(--text-muted)]">
+              {providerMeta.usedFallback
+                ? providerMeta.fallbackReason || `Drafted via ${providerMeta.providerLabel}`
+                : `Drafted via ${providerMeta.providerLabel} — review or edit before sending`}
+            </p>
+          )}
+
           <GlassInput
             type="text"
             value={replySubject}
@@ -156,29 +249,51 @@ export default function AISmartReply({ email, open, onClose }) {
             rows={5}
             value={replyBody}
             onChange={(e) => setReplyBody(e.target.value)}
-            placeholder="Reply draft..."
+            placeholder="Review or edit reply draft..."
           />
 
-          <div className="flex items-center justify-between gap-2">
-            <GlassButton
-              size="xs"
-              onClick={handleOpenInCompose}
-              disabled={!replyBody.trim()}
-            >
-              <PenSquare className="w-3.5 h-3.5" />
-              <span>Compose</span>
-            </GlassButton>
+          {confirmSendStep ? (
+            <div className="p-2.5 rounded-xl glass-surface border border-nexora-electric/35 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-medium text-[var(--text-primary)]">
+                Send this reply to <strong className="truncate">{email?.fromEmail || email?.from}</strong>?
+              </span>
+              <div className="flex items-center gap-1.5">
+                <GlassButton size="xs" onClick={() => setConfirmSendStep(false)} disabled={sending}>
+                  Cancel
+                </GlassButton>
+                <GlassButton
+                  variant="primary"
+                  size="xs"
+                  onClick={handleConfirmedSend}
+                  disabled={sending}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{sending ? 'Sending...' : 'Confirm & Send'}</span>
+                </GlassButton>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-2">
+              <GlassButton
+                size="xs"
+                onClick={handleOpenInCompose}
+                disabled={!replyBody.trim()}
+              >
+                <PenSquare className="w-3.5 h-3.5" />
+                <span>Edit in Compose</span>
+              </GlassButton>
 
-            <GlassButton
-              variant="primary"
-              size="sm"
-              onClick={handleApprovedSend}
-              disabled={sending || generating || !replyBody.trim()}
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>{sending ? 'Sending...' : 'Send'}</span>
-            </GlassButton>
-          </div>
+              <GlassButton
+                variant="primary"
+                size="sm"
+                onClick={() => setConfirmSendStep(true)}
+                disabled={sending || generating || !replyBody.trim()}
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Send Reply</span>
+              </GlassButton>
+            </div>
+          )}
         </div>
       )}
     </GlassCard>

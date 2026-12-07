@@ -1,16 +1,18 @@
-import React, { useState } from 'react';
-import { Check, X, Loader2, Wand2 } from 'lucide-react';
+import React, { useState, useRef, useEffect, startTransition } from 'react';
+import { Check, X, Loader2, Wand2, Square } from 'lucide-react';
 import { useAI } from '../../context/AIContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { REWRITE_TONES } from '../../services/ai/aiPromptService';
 import {
+  generateLetter,
   generateStructuredEmail,
   htmlToPlainText,
   plainTextToSafeHtml,
   runWritingTool
 } from '../../services/ai/aiWritingService';
 import AIModelStatus from './AIModelStatus';
+import AIPrivacyConsentBanner from './AIPrivacyConsentBanner';
 import { GlassPanel, GlassButton, GlassInput, GlassTextarea, GlassSelect } from '../glass';
 
 export default function AIWritingPanel({
@@ -29,41 +31,136 @@ export default function AIWritingPanel({
   const [busyTool, setBusyTool] = useState('');
   const [streamingText, setStreamingText] = useState('');
   const [pendingChange, setPendingChange] = useState(null);
+  const [consentRetryAction, setConsentRetryAction] = useState(null);
+
+  const reqSeqRef = useRef(0);
+  const localAbortRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      reqSeqRef.current += 1;
+      localAbortRef.current?.abort();
+    };
+  }, []);
+
+  const beginRequest = () => {
+    const seq = ++reqSeqRef.current;
+    localAbortRef.current?.abort();
+    const controller = new AbortController();
+    localAbortRef.current = controller;
+    return { seq, signal: controller.signal };
+  };
+
+  const stopGeneration = () => {
+    reqSeqRef.current += 1;
+    localAbortRef.current?.abort();
+    localAbortRef.current = null;
+    aiState.cancelGeneration();
+    setBusyTool('');
+    setStreamingText('');
+  };
 
   const currentPlain = htmlToPlainText(bodyHtml);
 
-  const handlePromptWrite = async (e) => {
-    e.preventDefault();
+  const handlePromptWrite = async (e, { consentConfirmed = false, forceBasicOffline = false } = {}) => {
+    if (e) e.preventDefault();
     if (!instruction.trim()) {
       error('Enter a prompt first.');
       return;
     }
+    const { seq, signal } = beginRequest();
     setBusyTool('write_prompt');
     setStreamingText('');
+    setConsentRetryAction(null);
+
+    const effectiveAiState = forceBasicOffline
+      ? { ...aiState, cloudAiEnabled: false, localAiEnabled: false, status: 'idle', webgpu: { supported: false } }
+      : aiState;
+
     try {
       const res = await generateStructuredEmail({
         prompt: instruction.trim(),
         style: 'Professional',
         senderName: user?.displayName || '[Your Name]',
-        aiState,
-        onToken: (acc) => setStreamingText(acc)
+        aiState: effectiveAiState,
+        privacyConsentConfirmed: consentConfirmed || aiState.cloudAiConsent,
+        signal,
+        onToken: (acc) => {
+          if (reqSeqRef.current === seq) startTransition(() => setStreamingText(acc));
+        }
       });
 
+      if (reqSeqRef.current !== seq) return;
       setPendingChange({
         kind: 'email',
         originalText: currentPlain,
         proposedSubject: res.subject,
-        proposedText: res.body
+        proposedText: res.body,
+        providerLabel: res.providerLabel,
+        usedFallback: res.usedFallback,
+        fallbackReason: res.fallbackReason
       });
     } catch (err) {
-      error(err?.message || 'Generation failed.');
+      if (reqSeqRef.current === seq && err?.code !== 'REQUEST_CANCELLED') {
+        error(err?.message || 'Generation failed.');
+      }
     } finally {
-      setBusyTool('');
-      setStreamingText('');
+      if (reqSeqRef.current === seq) {
+        setBusyTool('');
+        setStreamingText('');
+      }
     }
   };
 
-  const handleTool = async (tool, extraTone = null) => {
+  const handleFormalLetter = async ({ consentConfirmed = false, forceBasicOffline = false } = {}) => {
+    const { seq, signal } = beginRequest();
+    setBusyTool('formal_letter');
+    setStreamingText('');
+    setConsentRetryAction(null);
+
+    const effectiveAiState = forceBasicOffline
+      ? { ...aiState, cloudAiEnabled: false, localAiEnabled: false, status: 'idle', webgpu: { supported: false } }
+      : aiState;
+
+    try {
+      const res = await generateLetter({
+        letterType: 'Formal letter',
+        prompt: instruction.trim() || subject.trim() || 'Formal request letter',
+        senderName: user?.displayName || '[Your Name]',
+        aiState: effectiveAiState,
+        privacyConsentConfirmed: consentConfirmed || aiState.cloudAiConsent,
+        signal,
+        onToken: (acc) => {
+          if (reqSeqRef.current === seq) startTransition(() => setStreamingText(acc));
+        }
+      });
+
+      if (reqSeqRef.current !== seq) return;
+      setPendingChange({
+        kind: 'body',
+        originalText: currentPlain,
+        proposedText: res.letterText,
+        providerLabel: res.providerLabel,
+        usedFallback: res.usedFallback,
+        fallbackReason: res.fallbackReason
+      });
+    } catch (err) {
+      if (reqSeqRef.current === seq && err?.code !== 'REQUEST_CANCELLED') {
+        error(err?.message || 'Letter generation failed.');
+      }
+    } finally {
+      if (reqSeqRef.current === seq) {
+        setBusyTool('');
+        setStreamingText('');
+      }
+    }
+  };
+
+  const handleTool = async (
+    tool,
+    extraTone = null,
+    { consentConfirmed = false, forceBasicOffline = false } = {}
+  ) => {
     if (tool !== 'generate_subject' && !currentPlain.trim()) {
       error('Write a draft first.');
       return;
@@ -73,29 +170,54 @@ export default function AIWritingPanel({
       return;
     }
 
+    const { seq, signal } = beginRequest();
     setBusyTool(tool);
     setStreamingText('');
+    setConsentRetryAction(null);
+
+    const effectiveAiState = forceBasicOffline
+      ? { ...aiState, cloudAiEnabled: false, localAiEnabled: false, status: 'idle', webgpu: { supported: false } }
+      : aiState;
+
     try {
+      const toneToUse = extraTone || selectedTone;
       const res = await runWritingTool({
         tool,
         text: currentPlain,
         subject,
-        targetTone: extraTone || selectedTone,
-        aiState,
-        onToken: (acc) => setStreamingText(acc)
+        targetTone: toneToUse,
+        senderName: user?.displayName || '[Your Name]',
+        aiState: effectiveAiState,
+        privacyConsentConfirmed: consentConfirmed || aiState.cloudAiConsent,
+        signal,
+        onToken: (acc) => {
+          if (reqSeqRef.current === seq) startTransition(() => setStreamingText(acc));
+        }
       });
 
+      if (reqSeqRef.current !== seq) return;
       setPendingChange({
         kind: tool === 'generate_subject' ? 'subject' : 'body',
         originalText: tool === 'generate_subject' ? subject || '' : currentPlain,
         proposedText: res.text,
-        subjectSuggestions: res.suggestions || [res.text]
+        subjectSuggestions: res.suggestions || [res.text],
+        providerLabel: res.providerLabel,
+        usedFallback: res.usedFallback,
+        fallbackReason: res.fallbackReason
       });
+
+      if (res.needsPrivacyConsent && !forceBasicOffline) {
+        setConsentRetryAction({ tool, extraTone: toneToUse });
+      }
     } catch (err) {
-      error(err?.message || 'Action failed.');
+      if (reqSeqRef.current === seq && err?.code !== 'REQUEST_CANCELLED') {
+        error(err?.message || 'Action failed.');
+      }
     } finally {
-      setBusyTool('');
-      setStreamingText('');
+      if (reqSeqRef.current === seq) {
+        setBusyTool('');
+        setStreamingText('');
+      }
     }
   };
 
@@ -112,6 +234,7 @@ export default function AIWritingPanel({
       onApplyBodyHtml(plainTextToSafeHtml(pendingChange.proposedText));
     }
     setPendingChange(null);
+    setConsentRetryAction(null);
   };
 
   return (
@@ -122,7 +245,10 @@ export default function AIWritingPanel({
         </div>
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => {
+            stopGeneration();
+            onClose?.();
+          }}
           className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 flex-shrink-0"
           aria-label="Close AI toolbar"
         >
@@ -130,27 +256,58 @@ export default function AIWritingPanel({
         </button>
       </div>
 
+      {consentRetryAction && (
+        <AIPrivacyConsentBanner
+          busy={Boolean(busyTool)}
+          onAllowCloud={async () => {
+            await aiState.updateAISettings({ cloudAiConsent: true });
+            await handleTool(consentRetryAction.tool, consentRetryAction.extraTone, {
+              consentConfirmed: true
+            });
+          }}
+          onUseBasic={() => {
+            setConsentRetryAction(null);
+          }}
+        />
+      )}
+
       <form onSubmit={handlePromptWrite} className="flex items-center gap-2">
         <GlassInput
           type="text"
           value={instruction}
           onChange={(e) => setInstruction(e.target.value)}
-          placeholder="Ask Nexora AI to write..."
+          placeholder="Ask Nexora AI to write an email or formal letter..."
           className="flex-1 py-1.5 text-xs"
         />
-        <GlassButton type="submit" variant="ai" size="xs" disabled={Boolean(busyTool)}>
-          {busyTool === 'write_prompt' ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : (
+        {busyTool ? (
+          <GlassButton
+            type="button"
+            variant="danger"
+            size="xs"
+            onClick={() => stopGeneration()}
+          >
+            <Square className="w-3 h-3 fill-current" />
+            <span>Stop</span>
+          </GlassButton>
+        ) : (
+          <GlassButton type="submit" variant="ai" size="xs">
             <Wand2 className="w-3.5 h-3.5" />
-          )}
-          <span>Write</span>
-        </GlassButton>
+            <span>Write</span>
+          </GlassButton>
+        )}
       </form>
 
       <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => handleFormalLetter()}
+          className="px-2.5 py-1 rounded-lg glass-surface text-[11px] font-medium text-[var(--text-primary)] hover:border-nexora-violet/50 transition-colors"
+        >
+          {busyTool === 'formal_letter' ? '...' : 'Formal Letter'}
+        </button>
+
         {[
-          { id: 'improve', label: 'Improve' },
+          { id: 'improve', label: 'Rewrite' },
           { id: 'fix_grammar', label: 'Grammar' },
           { id: 'make_professional', label: 'Professional' },
           { id: 'make_concise', label: 'Shorten' },
@@ -161,9 +318,8 @@ export default function AIWritingPanel({
           <button
             key={item.id}
             type="button"
-            disabled={Boolean(busyTool)}
             onClick={() => handleTool(item.id)}
-            className="px-2.5 py-1 rounded-lg glass-surface text-[11px] font-medium text-[var(--text-primary)] hover:border-nexora-violet/50 disabled:opacity-50 transition-colors"
+            className="px-2.5 py-1 rounded-lg glass-surface text-[11px] font-medium text-[var(--text-primary)] hover:border-nexora-violet/50 transition-colors"
           >
             {busyTool === item.id ? '...' : item.label}
           </button>
@@ -185,7 +341,6 @@ export default function AIWritingPanel({
           <GlassButton
             variant="ai"
             size="xs"
-            disabled={Boolean(busyTool)}
             onClick={() => handleTool('change_tone', selectedTone)}
           >
             Tone
@@ -194,13 +349,26 @@ export default function AIWritingPanel({
       </div>
 
       {busyTool && streamingText && (
-        <div className="p-2.5 rounded-xl glass-surface text-xs text-[var(--text-secondary)] max-h-24 overflow-y-auto whitespace-pre-wrap">
+        <div className="p-2.5 rounded-xl glass-surface text-xs text-[var(--text-secondary)] max-h-24 overflow-y-auto whitespace-pre-wrap" style={{ contain: 'content' }}>
           {streamingText}
+        </div>
+      )}
+
+      {busyTool && !streamingText && (
+        <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-nexora-violet" />
+          <span>Working on suggestion...</span>
         </div>
       )}
 
       {pendingChange && (
         <GlassPanel intensity="subtle" className="p-3 border-nexora-violet/40 space-y-2">
+          <p className="text-[11px] text-[var(--text-muted)]">
+            {pendingChange.usedFallback
+              ? pendingChange.fallbackReason || `Drafted via ${pendingChange.providerLabel}`
+              : `Generated via ${pendingChange.providerLabel} — review & edit before applying`}
+          </p>
+
           {pendingChange.kind === 'subject' && pendingChange.subjectSuggestions?.length > 1 && (
             <div className="flex flex-wrap gap-1.5">
               {pendingChange.subjectSuggestions.map((s) => (
@@ -254,7 +422,7 @@ export default function AIWritingPanel({
             </GlassButton>
             <GlassButton variant="success" size="xs" onClick={handleAccept}>
               <Check className="w-3 h-3" />
-              <span>Apply</span>
+              <span>Apply to Compose</span>
             </GlassButton>
           </div>
         </GlassPanel>

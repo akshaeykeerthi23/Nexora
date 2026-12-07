@@ -11,7 +11,10 @@ const DEFAULT_SETTINGS = {
   signature: '',
   timezone: 'UTC',
   aiEnabled: true,
-  aiModelId: 'Llama-3.2-1B-Instruct-q4f16_1-MLC'
+  localAiEnabled: false,
+  cloudAiEnabled: true,
+  cloudAiConsent: false,
+  aiModelId: 'SmolLM2-360M-Instruct-q4f16_1-MLC'
 };
 
 export async function getSettings(req, res) {
@@ -51,6 +54,9 @@ export async function updateSettings(req, res) {
       signature,
       timezone,
       aiEnabled,
+      localAiEnabled,
+      cloudAiEnabled,
+      cloudAiConsent,
       aiModelId
     } = req.body;
 
@@ -63,6 +69,9 @@ export async function updateSettings(req, res) {
       ...(signature !== undefined && { signature }),
       ...(timezone && { timezone }),
       ...(aiEnabled !== undefined && { aiEnabled: Boolean(aiEnabled) }),
+      ...(localAiEnabled !== undefined && { localAiEnabled: Boolean(localAiEnabled) }),
+      ...(cloudAiEnabled !== undefined && { cloudAiEnabled: Boolean(cloudAiEnabled) }),
+      ...(cloudAiConsent !== undefined && { cloudAiConsent: Boolean(cloudAiConsent) }),
       ...(aiModelId && typeof aiModelId === 'string' && { aiModelId: aiModelId.trim() })
     };
 
@@ -89,6 +98,9 @@ export async function updateSettings(req, res) {
     if (signature !== undefined) settings.signature = signature;
     if (timezone) settings.timezone = timezone;
     if (aiEnabled !== undefined) settings.aiEnabled = Boolean(aiEnabled);
+    if (localAiEnabled !== undefined) settings.localAiEnabled = Boolean(localAiEnabled);
+    if (cloudAiEnabled !== undefined) settings.cloudAiEnabled = Boolean(cloudAiEnabled);
+    if (cloudAiConsent !== undefined) settings.cloudAiConsent = Boolean(cloudAiConsent);
     if (aiModelId && typeof aiModelId === 'string') settings.aiModelId = aiModelId.trim();
 
     await settings.save();

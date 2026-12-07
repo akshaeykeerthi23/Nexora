@@ -12,7 +12,9 @@ import {
   Sparkles,
   Cpu,
   HardDrive,
-  Trash2
+  Trash2,
+  ShieldCheck,
+  Cloud
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useAI } from '../context/AIContext';
@@ -34,9 +36,15 @@ export default function SettingsPage() {
   const { user, mailboxProfile, loginWithGoogle, disconnect, logout, settings, setSettings } = useAuth();
   const {
     aiEnabled,
+    localAiEnabled,
+    cloudAiEnabled,
+    cloudAiConsent,
     selectedModelId,
     models,
     webgpu,
+    capabilities,
+    compatibility,
+    cloudStatus,
     storageEstimate,
     cached,
     updateAISettings,
@@ -359,7 +367,7 @@ export default function SettingsPage() {
           </div>
         </GlassCard>
 
-        {/* 4. Nexora AI */}
+        {/* 4. Nexora AI (3-Layer Privacy-First Hybrid AI) */}
         <GlassCard as="section" accent="ai" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -368,10 +376,10 @@ export default function SettingsPage() {
               </div>
               <div>
                 <h2 className="text-sm font-display font-semibold text-[var(--text-primary)]">
-                  Nexora AI
+                  Nexora AI &amp; Privacy
                 </h2>
                 <p className="text-xs text-[var(--text-muted)]">
-                  Processed locally via WebGPU without external AI APIs.
+                  Free 3-layer assistant: optional local AI, free-tier cloud AI, and offline templates.
                 </p>
               </div>
             </div>
@@ -396,54 +404,163 @@ export default function SettingsPage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-[var(--text-secondary)]">Model</label>
-              <GlassSelect
-                value={selectedModelId}
-                onChange={(e) => updateAISettings({ aiModelId: e.target.value })}
+          <AIModelStatus />
+
+          {/* Layer 2: Free Cloud AI & Email Privacy Consent */}
+          <div className="p-3.5 rounded-2xl glass-surface space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <Cloud className="w-4 h-4 text-nexora-electric mt-0.5 flex-shrink-0" />
+                <div>
+                  <p className="text-xs font-semibold text-[var(--text-primary)]">
+                    Free Cloud AI ({cloudStatus?.configured && cloudStatus?.adminEnabled ? `${cloudStatus.userRemaining ?? cloudStatus.userDailyLimit}/${cloudStatus.userDailyLimit} daily remaining` : cloudStatus?.adminEnabled === false ? 'Disabled by admin' : 'Not configured'})
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Lightweight server-side free-tier generation with automatic fallback when quota runs out.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={cloudAiEnabled}
+                onClick={() => updateAISettings({ cloudAiEnabled: !cloudAiEnabled })}
+                className={glassCx(
+                  'relative inline-flex h-5 w-9 items-center rounded-full transition-colors flex-shrink-0',
+                  cloudAiEnabled ? 'bg-nexora-electric' : 'bg-slate-400/40'
+                )}
+                aria-label="Enable Free Cloud AI"
               >
-                {models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} ({m.approxDownload})
-                  </option>
-                ))}
-              </GlassSelect>
+                <span
+                  className={glassCx(
+                    'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform',
+                    cloudAiEnabled ? 'translate-x-[18px]' : 'translate-x-1'
+                  )}
+                />
+              </button>
             </div>
 
-            <div className="p-3 rounded-2xl glass-surface text-xs space-y-1">
-              <div className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
-                <Cpu className="w-3.5 h-3.5 text-nexora-violet" />
-                <span>
-                  WebGPU: {webgpu?.supported ? 'Ready' : webgpu ? 'Unavailable' : 'Checking...'}
-                </span>
+            <div className="pt-2.5 border-t border-[var(--glass-border)] flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
+                <div>
+                  <p className="text-xs font-semibold text-[var(--text-primary)]">
+                    Allow Cloud AI for incoming email summaries &amp; draft rewrites
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                    Private Gmail content, attachments, and OAuth tokens are never sent automatically or logged. When enabled, only shortened plain text is forwarded on explicit AI actions.
+                  </p>
+                </div>
               </div>
-              <p className="text-[11px] text-[var(--text-muted)] truncate">
-                {webgpu?.supported ? webgpu.adapterLabel || 'GPU accelerated' : 'Using offline writing templates'}
-              </p>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={cloudAiConsent}
+                onClick={() => updateAISettings({ cloudAiConsent: !cloudAiConsent })}
+                className={glassCx(
+                  'relative inline-flex h-5 w-9 items-center rounded-full transition-colors flex-shrink-0',
+                  cloudAiConsent ? 'bg-emerald-500' : 'bg-slate-400/40'
+                )}
+                aria-label="Allow Cloud AI for private email content"
+              >
+                <span
+                  className={glassCx(
+                    'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform',
+                    cloudAiConsent ? 'translate-x-[18px]' : 'translate-x-1'
+                  )}
+                />
+              </button>
             </div>
           </div>
 
-          <AIModelStatus />
+          {/* Layer 3: Optional Browser-Local AI */}
+          <div className="p-3.5 rounded-2xl glass-surface space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-[var(--text-primary)]">
+                  Optional Browser-Local AI (Opt-In)
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Runs quantized models inside your browser — never downloads automatically or blocks your inbox.
+                </p>
+              </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[var(--glass-border)] text-xs">
-            <div className="flex items-center gap-2 text-[var(--text-muted)]">
-              <HardDrive className="w-4 h-4 flex-shrink-0" />
-              <span>
-                {cached ? 'Cached in browser' : 'Not cached'}
-                {storageEstimate ? ` • ${formatFileSize(storageEstimate.usageBytes)} used` : ''}
-              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={localAiEnabled}
+                onClick={() => updateAISettings({ localAiEnabled: !localAiEnabled })}
+                className={glassCx(
+                  'relative inline-flex h-5 w-9 items-center rounded-full transition-colors flex-shrink-0',
+                  localAiEnabled ? 'bg-nexora-violet' : 'bg-slate-400/40'
+                )}
+                aria-label="Enable Optional Local AI"
+              >
+                <span
+                  className={glassCx(
+                    'inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform',
+                    localAiEnabled ? 'translate-x-[18px]' : 'translate-x-1'
+                  )}
+                />
+              </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <GlassButton size="xs" onClick={() => clearCachedModel()}>
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Clear Cache</span>
-              </GlassButton>
-              <GlassButton variant="danger" size="xs" onClick={() => clearAllCachedModels()}>
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Clear All</span>
-              </GlassButton>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-[var(--text-secondary)]">
+                  Optional Local Model (Name &amp; Download Size)
+                </label>
+                <GlassSelect
+                  value={selectedModelId}
+                  onChange={(e) => updateAISettings({ aiModelId: e.target.value })}
+                >
+                  {models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} ({m.approxDownload} • {m.runtime === 'transformers-wasm' ? 'CPU/WASM' : 'WebGPU'})
+                    </option>
+                  ))}
+                </GlassSelect>
+              </div>
+
+              <div className="p-3 rounded-xl glass-surface text-xs space-y-1">
+                <div className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                  <Cpu className="w-3.5 h-3.5 text-nexora-violet" />
+                  <span>
+                    WebGPU: {webgpu?.supported ? 'Ready' : webgpu ? 'Unavailable' : 'Checking...'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  CPU/WASM: {capabilities?.cpuWasmReasonable ? 'Eligible' : 'Restricted on low-spec hardware'}
+                  {capabilities?.deviceMemoryGB ? ` • ${capabilities.deviceMemoryGB} GB RAM` : ''}
+                  {capabilities?.hardwareConcurrency ? ` • ${capabilities.hardwareConcurrency} cores` : ''}
+                </p>
+                {compatibility && !compatibility.compatible && (
+                  <p className="text-[11px] text-amber-500">{compatibility.warning}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[var(--glass-border)] text-xs">
+              <div className="flex items-center gap-2 text-[var(--text-muted)]">
+                <HardDrive className="w-4 h-4 flex-shrink-0" />
+                <span>
+                  {cached ? 'Cached in browser storage' : 'Not downloaded'}
+                  {storageEstimate ? ` • ${formatFileSize(storageEstimate.usageBytes)} used` : ''}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <GlassButton size="xs" onClick={() => clearCachedModel()}>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Remove Selected</span>
+                </GlassButton>
+                <GlassButton variant="danger" size="xs" onClick={() => clearAllCachedModels()}>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Clear All Models</span>
+                </GlassButton>
+              </div>
             </div>
           </div>
         </GlassCard>

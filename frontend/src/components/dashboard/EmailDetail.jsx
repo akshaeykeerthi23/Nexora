@@ -1,4 +1,4 @@
-import React, { useState, Suspense, lazy } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import {
   ArrowLeft,
   Star,
@@ -11,7 +11,8 @@ import {
   Paperclip,
   Download,
   RotateCcw,
-  Sparkles
+  Sparkles,
+  FileText
 } from 'lucide-react';
 import { useEmails } from '../../context/EmailContext';
 import { formatFullEmailDate, formatFileSize } from '../../utils/dateFormatter';
@@ -20,11 +21,15 @@ import emailService from '../../services/emailService';
 import { GlassCard, GlassButton, glassCx } from '../glass';
 
 const AISmartReply = lazy(() => import('../ai/AISmartReply'));
+const AISummaryPanel = lazy(() => import('../ai/AISummaryPanel'));
 
 export default function EmailDetail() {
   const [smartReplyOpen, setSmartReplyOpen] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+
   const {
     selectedEmail,
+    selectedEmailId,
     selectEmail,
     loadingDetail,
     toggleStar,
@@ -37,6 +42,11 @@ export default function EmailDetail() {
     handleForward,
     currentFolder
   } = useEmails();
+
+  useEffect(() => {
+    setSmartReplyOpen(false);
+    setSummaryOpen(false);
+  }, [selectedEmailId]);
 
   if (loadingDetail) {
     return (
@@ -157,6 +167,16 @@ export default function EmailDetail() {
           </GlassButton>
 
           <GlassButton
+            variant={summaryOpen ? 'ai' : 'glass'}
+            size="xs"
+            onClick={() => setSummaryOpen((v) => !v)}
+            aria-label="Summarize email"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Summarize</span>
+          </GlassButton>
+
+          <GlassButton
             variant={smartReplyOpen ? 'ai' : 'glass'}
             size="xs"
             onClick={() => setSmartReplyOpen((v) => !v)}
@@ -210,6 +230,22 @@ export default function EmailDetail() {
         </GlassCard>
 
         {/* Sanitized High-Contrast Reading Sheet */}
+        {summaryOpen && (
+          <Suspense
+            fallback={
+              <div className="p-4 rounded-[18px] glass-surface text-xs text-[var(--text-muted)]">
+                Loading summary...
+              </div>
+            }
+          >
+            <AISummaryPanel
+              email={selectedEmail}
+              open={summaryOpen}
+              onClose={() => setSummaryOpen(false)}
+            />
+          </Suspense>
+        )}
+
         <SanitizedEmailBody
           bodyHtml={selectedEmail.bodyHtml}
           bodyText={selectedEmail.bodyText}
@@ -271,6 +307,15 @@ export default function EmailDetail() {
           <GlassButton size="sm" onClick={() => handleForward(selectedEmail)}>
             <Forward className="w-3.5 h-3.5" />
             <span>Forward</span>
+          </GlassButton>
+
+          <GlassButton
+            variant={summaryOpen ? 'ai' : 'glass'}
+            size="sm"
+            onClick={() => setSummaryOpen((v) => !v)}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Summarize</span>
           </GlassButton>
 
           <GlassButton

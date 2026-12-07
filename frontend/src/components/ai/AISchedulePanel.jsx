@@ -179,7 +179,9 @@ export default function AISchedulePanel({ initialDraft = {}, onScheduled, onCanc
 
     setParsedPreview({
       ...formatScheduledDateTime(utc, timezone),
-      timezone
+      timezone,
+      ambiguous: parsedPreview?.ambiguous,
+      ambiguityReason: parsedPreview?.ambiguityReason
     });
     setConfirmStep(true);
   };
@@ -368,8 +370,21 @@ export default function AISchedulePanel({ initialDraft = {}, onScheduled, onCanc
           </div>
 
           {liveScheduleSummary && !parseError && (
-            <div className="px-3 py-1.5 rounded-xl bg-nexora-electric/12 border border-nexora-electric/25 text-[11px] text-nexora-electric dark:text-indigo-300 font-medium">
-              {liveScheduleSummary} ({timezone})
+            <div className="space-y-1.5">
+              <div className="px-3 py-1.5 rounded-xl bg-nexora-electric/12 border border-nexora-electric/25 text-[11px] text-nexora-electric dark:text-indigo-300 font-medium">
+                {liveScheduleSummary} ({timezone})
+              </div>
+              {parsedPreview?.ambiguous && parsedPreview?.ambiguityReason && (
+                <div className="px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-600 dark:text-amber-300">
+                  {parsedPreview.ambiguityReason}
+                </div>
+              )}
+            </div>
+          )}
+
+          {parsedPreview?.ambiguous && parsedPreview?.ambiguityReason && (
+            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-600 dark:text-amber-300">
+              Confirmation check: {parsedPreview.ambiguityReason}
             </div>
           )}
 
@@ -416,6 +431,12 @@ export default function AISchedulePanel({ initialDraft = {}, onScheduled, onCanc
               </p>
             )}
           </div>
+
+          {parsedPreview?.ambiguous && parsedPreview?.ambiguityReason && (
+            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-600 dark:text-amber-300">
+              Confirmation check: {parsedPreview.ambiguityReason}
+            </div>
+          )}
 
           {parseError && (
             <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-500">

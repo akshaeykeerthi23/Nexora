@@ -1,3 +1,21 @@
+import {
+  checkWebGPUSupport,
+  detectDeviceCapabilities,
+  evaluateDeviceCapabilities,
+  evaluateModelCompatibility
+} from './deviceCapabilityService.js';
+import {
+  clearTransformersCache,
+  transformersWasmRunner
+} from './transformersWasmService.js';
+
+export {
+  checkWebGPUSupport,
+  detectDeviceCapabilities,
+  evaluateDeviceCapabilities,
+  evaluateModelCompatibility
+};
+
 let webllmModulePromise = null;
 async function getWebLLM() {
   if (!webllmModulePromise) {
@@ -6,68 +24,68 @@ async function getWebLLM() {
   return await webllmModulePromise;
 }
 
-export const DEFAULT_AI_MODEL_ID = 'Llama-3.2-1B-Instruct-q4f16_1-MLC';
+export const DEFAULT_AI_MODEL_ID = 'SmolLM2-360M-Instruct-q4f16_1-MLC';
 
 export const AI_MODELS = [
   {
-    id: 'Llama-3.2-1B-Instruct-q4f16_1-MLC',
-    f32FallbackId: 'Llama-3.2-1B-Instruct-q4f32_1-MLC',
-    name: 'Llama 3.2 1B Instruct',
-    provider: 'Meta (MLC WebLLM)',
-    badge: 'Recommended Default',
-    approxDownload: '~700 MB',
-    vramMB: 879,
+    id: 'SmolLM2-360M-Instruct-q4f16_1-MLC',
+    f32FallbackId: 'SmolLM2-360M-Instruct-q4f32_1-MLC',
+    name: 'SmolLM2 360M Instruct',
+    provider: 'HuggingFace (MLC WebGPU)',
+    runtime: 'webllm',
+    supportsCpuWasm: false,
+    badge: 'Recommended Light',
+    approxDownload: '~250 MB',
+    approxDownloadMB: 250,
+    vramMB: 376,
     speed: 'Very Fast',
     description:
-      'Lightweight default optimized for fast loading, smooth student laptop performance, and concise everyday emails.'
-  },
-  {
-    id: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC',
-    f32FallbackId: 'Qwen2.5-1.5B-Instruct-q4f32_1-MLC',
-    name: 'Qwen 2.5 1.5B Instruct',
-    provider: 'Alibaba Qwen (MLC WebLLM)',
-    badge: 'Balanced Quality',
-    approxDownload: '~1.0 GB',
-    vramMB: 1630,
-    speed: 'Fast',
-    description:
-      'Strong structured letter generation, tone rewriting, and natural-language scheduling extraction.'
+      'Ultra-compact quantized WebGPU model (~250 MB) for fast in-browser drafting on capable GPUs.'
   },
   {
     id: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',
     f32FallbackId: 'Qwen2.5-0.5B-Instruct-q4f32_1-MLC',
     name: 'Qwen 2.5 0.5B Instruct',
-    provider: 'Alibaba Qwen (MLC WebLLM)',
-    badge: 'Ultra Compact',
-    approxDownload: '~400 MB',
+    provider: 'Alibaba Qwen (MLC WebGPU)',
+    runtime: 'webllm',
+    supportsCpuWasm: false,
+    badge: 'Compact Balanced',
+    approxDownload: '~390 MB',
+    approxDownloadMB: 390,
     vramMB: 945,
-    speed: 'Fastest',
+    speed: 'Fast',
     description:
-      'Smallest download and memory footprint for slower connections or tight GPU memory.'
+      'Balanced compact WebGPU model (~390 MB) for structured emails, letters, and tone adjustments.'
   },
   {
-    id: 'Llama-3.2-3B-Instruct-q4f16_1-MLC',
-    f32FallbackId: 'Llama-3.2-3B-Instruct-q4f32_1-MLC',
-    name: 'Llama 3.2 3B Instruct',
-    provider: 'Meta (MLC WebLLM)',
-    badge: 'Higher Quality',
-    approxDownload: '~1.8 GB',
-    vramMB: 2264,
+    id: 'Llama-3.2-1B-Instruct-q4f16_1-MLC',
+    f32FallbackId: 'Llama-3.2-1B-Instruct-q4f32_1-MLC',
+    name: 'Llama 3.2 1B Instruct',
+    provider: 'Meta (MLC WebGPU)',
+    runtime: 'webllm',
+    supportsCpuWasm: false,
+    badge: 'Extended Quality',
+    approxDownload: '~700 MB',
+    approxDownloadMB: 700,
+    vramMB: 879,
     speed: 'Moderate',
     description:
-      'Richer nuance for detailed business proposals, formal correspondence, and sensitive tone rewrites.'
+      'Optional larger WebGPU model (~700 MB download) for devices with plenty of memory and fast broadband.'
   },
   {
-    id: 'Qwen2.5-3B-Instruct-q4f16_1-MLC',
-    f32FallbackId: 'Qwen2.5-3B-Instruct-q4f32_1-MLC',
-    name: 'Qwen 2.5 3B Instruct',
-    provider: 'Alibaba Qwen (MLC WebLLM)',
-    badge: 'Rich Drafting',
-    approxDownload: '~1.9 GB',
-    vramMB: 2505,
-    speed: 'Moderate',
+    id: 'Xenova/LaMini-Flan-T5-77M',
+    f32FallbackId: null,
+    name: 'LaMini Flan-T5 77M',
+    provider: 'Transformers.js (CPU/WASM)',
+    runtime: 'transformers-wasm',
+    supportsCpuWasm: true,
+    badge: 'CPU / WASM Compact',
+    approxDownload: '~85 MB',
+    approxDownloadMB: 85,
+    vramMB: 0,
+    speed: 'Light CPU',
     description:
-      'Higher-capacity instruction model for complex letters and multi-detail email drafting (best with 4GB+ GPU VRAM).'
+      'Optional ~85 MB quantized ONNX model for non-WebGPU browsers with at least 4 CPU cores & 4 GB RAM.'
   }
 ];
 
@@ -80,79 +98,19 @@ export function getModelMetadata(modelId) {
 
 export function resolveRuntimeModelId(preferredModelId, shaderF16Supported = true) {
   const meta = getModelMetadata(preferredModelId);
+  if (meta.runtime === 'transformers-wasm') {
+    return meta.id;
+  }
   if (!shaderF16Supported && meta.f32FallbackId) {
     return meta.f32FallbackId;
   }
   return meta.id;
 }
 
-/**
- * Checks whether the current browser and hardware expose a working WebGPU adapter.
- */
-export async function checkWebGPUSupport() {
-  if (typeof navigator === 'undefined') {
-    return {
-      supported: false,
-      shaderF16: false,
-      reason: 'WebGPU is only available inside a compatible desktop or mobile browser.'
-    };
-  }
-
-  if (!('gpu' in navigator) || !navigator.gpu) {
-    return {
-      supported: false,
-      shaderF16: false,
-      reason:
-        'This browser does not expose WebGPU (navigator.gpu). Use Chrome 113+, Edge 113+, or a WebGPU-enabled browser with hardware acceleration enabled. Offline templates remain available.'
-    };
-  }
-
-  try {
-    const adapter = await navigator.gpu.requestAdapter();
-    if (!adapter) {
-      return {
-        supported: false,
-        shaderF16: false,
-        reason:
-          'No compatible WebGPU hardware adapter was found on this device (or GPU acceleration is disabled in browser settings). Template fallback remains available.'
-      };
-    }
-
-    const shaderF16 = adapter.features ? adapter.features.has('shader-f16') : false;
-    const maxBufferMB = adapter.limits?.maxStorageBufferBindingSize
-      ? Math.round(adapter.limits.maxStorageBufferBindingSize / (1024 * 1024))
-      : null;
-
-    let adapterLabel = 'WebGPU Graphics Adapter';
-    try {
-      const info = adapter.info || (typeof adapter.requestAdapterInfo === 'function' ? await adapter.requestAdapterInfo() : null);
-      if (info) {
-        const parts = [info.vendor, info.architecture, info.description, info.device].filter(Boolean);
-        if (parts.length > 0) adapterLabel = parts.join(' • ');
-      }
-    } catch {
-      // Ignore optional adapter metadata lookup errors
-    }
-
-    return {
-      supported: true,
-      shaderF16,
-      maxBufferMB,
-      adapterLabel,
-      reason: ''
-    };
-  } catch (err) {
-    return {
-      supported: false,
-      shaderF16: false,
-      reason: err?.message || 'Unable to access WebGPU adapter on this device.'
-    };
-  }
-}
-
-class WebLLMManager {
+class LocalAIManager {
   constructor() {
     this.engine = null;
+    this.loadedRuntime = null; // 'webllm' | 'transformers-wasm'
     this.loadedModelId = null;
     this.loadPromise = null;
     this.worker = null;
@@ -163,11 +121,13 @@ class WebLLMManager {
       modelId: DEFAULT_AI_MODEL_ID,
       runtimeModelId: null,
       progress: 0,
-      progressText: 'Not initialized (downloads only when you enable or click Initialize)',
+      progressText: 'Opt-in only — downloads nothing unless you install a local model',
       cached: false,
       generationProgress: '',
       error: null,
-      webgpu: null
+      webgpu: null,
+      capabilities: null,
+      compatibility: null
     };
   }
 
@@ -189,30 +149,41 @@ class WebLLMManager {
   }
 
   async inspectEnvironment(preferredModelId = this.state.modelId) {
-    const webgpu = await checkWebGPUSupport();
-    const runtimeId = resolveRuntimeModelId(preferredModelId, webgpu.shaderF16);
-    const cached = await this.hasCachedModel(runtimeId);
+    const capabilities = await detectDeviceCapabilities();
     const meta = getModelMetadata(preferredModelId);
+    const runtimeId = resolveRuntimeModelId(meta.id, capabilities.webgpu.shaderF16);
+    const compatibility = evaluateModelCompatibility(meta, capabilities);
+    const cached = await this.hasCachedModel(meta.id);
+
+    const alreadyLoaded = this.loadedModelId === runtimeId && this.engine !== null;
 
     this.emit({
       modelId: meta.id,
-      webgpu,
+      webgpu: capabilities.webgpu,
+      capabilities,
+      compatibility,
       cached,
-      status: !webgpu.supported
-        ? 'unsupported'
-        : this.engine && this.loadedModelId === runtimeId
+      status: alreadyLoaded
         ? 'ready'
+        : !compatibility.compatible
+        ? 'unsupported'
         : 'idle',
-      progressText: !webgpu.supported
-        ? webgpu.reason
-        : this.engine && this.loadedModelId === runtimeId
-        ? `${meta.name} ready`
+      progressText: alreadyLoaded
+        ? `${meta.name} ready locally`
+        : !compatibility.compatible
+        ? compatibility.warning
         : cached
-        ? `${meta.name} cached`
+        ? `${meta.name} cached on device`
         : `${meta.name} (${meta.approxDownload})`
     });
 
-    return { webgpu, cached, runtimeId };
+    return {
+      webgpu: capabilities.webgpu,
+      capabilities,
+      compatibility,
+      cached,
+      runtimeId
+    };
   }
 
   async getAppConfig() {
@@ -228,24 +199,36 @@ class WebLLMManager {
 
   async hasCachedModel(modelId = this.state.modelId) {
     try {
-      // Inspect browser Cache Storage natively before importing the multi-MB @mlc-ai/web-llm runtime
       if (typeof caches === 'undefined') {
         return false;
       }
+      const meta = getModelMetadata(modelId);
       const cacheNames = await caches.keys();
+
+      if (meta.runtime === 'transformers-wasm') {
+        const tfCaches = cacheNames.filter((name) => /transformers|huggingface/i.test(name));
+        for (const cacheName of tfCaches) {
+          const cache = await caches.open(cacheName);
+          const requests = await cache.keys();
+          if (requests.some((req) => String(req?.url || '').toLowerCase().includes('lamini'))) {
+            return true;
+          }
+        }
+        return false;
+      }
+
       const webllmCaches = cacheNames.filter((name) => /webllm|mlc/i.test(name));
       if (webllmCaches.length === 0) {
         return false;
       }
 
-      const meta = getModelMetadata(modelId);
       const runtimeId = resolveRuntimeModelId(
         modelId,
         this.state.webgpu ? this.state.webgpu.shaderF16 : true
       );
       const needles = [runtimeId, meta.id, meta.f32FallbackId]
         .filter(Boolean)
-        .map((id) => id.replace(/-q4f\d+_1-MLC$/i, '').toLowerCase());
+        .map((id) => id.replace(/-q\df\d+_1-MLC$/i, '').toLowerCase());
 
       for (const cacheName of webllmCaches) {
         const cache = await caches.open(cacheName);
@@ -282,21 +265,33 @@ class WebLLMManager {
 
   async initialize(preferredModelId = this.state.modelId) {
     const meta = getModelMetadata(preferredModelId);
-    const webgpu = this.state.webgpu || (await checkWebGPUSupport());
+    const capabilities = this.state.capabilities
+      ? {
+          ...this.state.capabilities,
+          webgpu: this.state.webgpu || this.state.capabilities.webgpu
+        }
+      : this.state.webgpu
+      ? { webgpu: this.state.webgpu, wasmSupported: true, cpuWasmReasonable: false }
+      : await detectDeviceCapabilities();
+    const compatibility = evaluateModelCompatibility(meta, capabilities);
 
-    if (!webgpu.supported) {
+    if (!compatibility.compatible) {
+      const reason = compatibility.warning || 'Device does not support this local model.';
       this.emit({
         status: 'unsupported',
-        webgpu,
-        error: webgpu.reason,
-        progressText: webgpu.reason
+        webgpu: capabilities.webgpu,
+        capabilities,
+        compatibility,
+        error: reason,
+        progressText: reason
       });
-      throw new Error(webgpu.reason);
+      throw new Error(reason);
     }
 
-    const runtimeId = resolveRuntimeModelId(meta.id, webgpu.shaderF16);
+    const runtimeId = resolveRuntimeModelId(meta.id, capabilities.webgpu.shaderF16);
 
-    if (this.engine && this.loadedModelId === runtimeId) {
+    const activeRuntime = this.loadedRuntime || 'webllm';
+    if (this.engine && this.loadedModelId === runtimeId && activeRuntime === meta.runtime) {
       this.emit({
         status: 'ready',
         modelId: meta.id,
@@ -315,6 +310,11 @@ class WebLLMManager {
 
     this.loadPromise = (async () => {
       try {
+        // Unload conflicting runtime before switching WebGPU <-> CPU/WASM
+        if (this.loadedRuntime && this.loadedRuntime !== meta.runtime) {
+          await this.unload();
+        }
+
         const alreadyCached = await this.hasCachedModel(meta.id);
         this.emit({
           status: 'loading',
@@ -328,51 +328,53 @@ class WebLLMManager {
             : `Downloading ${meta.name} (${meta.approxDownload})...`
         });
 
-        const initProgressCallback = (report) => {
-          const pct = typeof report?.progress === 'number' ? Math.max(0, Math.min(1, report.progress)) : 0;
-          const rawText = String(report?.text || '');
-          const friendlyText = alreadyCached
-            ? `Loading from browser cache (${Math.round(pct * 100)}%)`
-            : rawText.replace(/Fetching param cache/i, 'Downloading model');
-          this.emit({
-            status: 'loading',
-            progress: pct,
-            progressText: friendlyText || `${Math.round(pct * 100)}%`
+        if (meta.runtime === 'transformers-wasm') {
+          await transformersWasmRunner.initialize(runtimeId, ({ progress, text }) => {
+            const pct = typeof progress === 'number' ? Math.max(0.02, Math.min(1, progress)) : 0.1;
+            this.emit({
+              status: 'loading',
+              progress: pct,
+              progressText: text || `Loading ${meta.name} (${Math.round(pct * 100)}%)`
+            });
           });
-        };
-
-        const { CreateMLCEngine, CreateWebWorkerMLCEngine } = await getWebLLM();
-        const appConfig = await this.getAppConfig();
-
-        if (this.engine && typeof this.engine.reload === 'function') {
-          await this.engine.reload(runtimeId);
+          this.engine = transformersWasmRunner;
+          this.loadedRuntime = 'transformers-wasm';
         } else {
-          try {
-            if (!this.worker && typeof Worker !== 'undefined') {
+          const initProgressCallback = (report) => {
+            const pct =
+              typeof report?.progress === 'number' ? Math.max(0, Math.min(1, report.progress)) : 0;
+            const rawText = String(report?.text || '');
+            const friendlyText = alreadyCached
+              ? `Loading from browser cache (${Math.round(pct * 100)}%)`
+              : rawText.replace(/Fetching param cache/i, 'Downloading model');
+            this.emit({
+              status: 'loading',
+              progress: pct,
+              progressText: friendlyText || `${Math.round(pct * 100)}%`
+            });
+          };
+
+          const { CreateWebWorkerMLCEngine } = await getWebLLM();
+          const appConfig = await this.getAppConfig();
+
+          if (this.engine && this.loadedRuntime === 'webllm' && typeof this.engine.reload === 'function') {
+            await this.engine.reload(runtimeId);
+          } else {
+            if (typeof Worker === 'undefined') {
+              throw new Error('Web Workers are unavailable; running local AI off the main thread is not supported in this browser.');
+            }
+            if (!this.worker) {
               this.worker = new Worker(new URL('./aiWorker.js', import.meta.url), {
                 type: 'module'
               });
             }
-            if (this.worker) {
-              this.engine = await CreateWebWorkerMLCEngine(this.worker, runtimeId, {
-                appConfig,
-                initProgressCallback
-              });
-            } else {
-              this.engine = await CreateMLCEngine(runtimeId, {
-                appConfig,
-                initProgressCallback
-              });
-            }
-          } catch (workerErr) {
-            // Safe fallback to main-thread engine if browser blocks dedicated module workers
-            this.worker = null;
-            this.engine = await CreateMLCEngine(runtimeId, {
+            // Never fall back to main-thread CreateMLCEngine (would freeze UI during inference)
+            this.engine = await CreateWebWorkerMLCEngine(this.worker, runtimeId, {
               appConfig,
               initProgressCallback
             });
-            void workerErr;
           }
+          this.loadedRuntime = 'webllm';
         }
 
         this.loadedModelId = runtimeId;
@@ -383,16 +385,16 @@ class WebLLMManager {
           progress: 1,
           cached: true,
           error: null,
-          progressText: `${meta.name} loaded cleanly on device GPU`
+          progressText: `${meta.name} ready locally on device`
         });
 
         return this.engine;
       } catch (err) {
-        const message = err?.message || 'Failed to load local WebLLM model.';
+        const message = err?.message || 'Failed to load local AI model.';
         this.emit({
           status: 'error',
           error: message,
-          progressText: `Model load failed: ${message}`
+          progressText: `Local model error: ${message}`
         });
         throw err;
       } finally {
@@ -407,73 +409,87 @@ class WebLLMManager {
     systemPrompt,
     userPrompt,
     messages = null,
-    temperature = 0.5,
-    maxTokens = 700,
+    temperature = 0.45,
+    maxTokens = 280,
     onToken = null,
     preferredModelId = this.state.modelId
   }) {
-    const engine = await this.initialize(preferredModelId);
-
-    const chatMessages = messages || [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt }
-    ];
+    const meta = getModelMetadata(preferredModelId);
+    const engine = await this.initialize(meta.id);
+    const cappedTokens = Math.min(maxTokens || 280, 320);
 
     this.emit({
       status: 'generating',
-      generationProgress: 'Generating locally on WebGPU...',
+      generationProgress: `Generating locally (${meta.runtime === 'transformers-wasm' ? 'CPU/WASM' : 'WebGPU'})...`,
       error: null
     });
 
     try {
+      if (this.loadedRuntime === 'transformers-wasm') {
+        const text = await engine.generate({
+          systemPrompt,
+          userPrompt,
+          maxTokens: cappedTokens,
+          temperature
+        });
+        if (typeof onToken === 'function' && text) {
+          onToken(text, text, 1);
+        }
+        this.emit({ status: 'ready', generationProgress: '' });
+        return text;
+      }
+
+      const chatMessages = messages || [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt }
+      ];
+
       if (typeof onToken === 'function') {
         const chunks = await engine.chat.completions.create({
           messages: chatMessages,
           temperature,
-          max_tokens: maxTokens,
+          max_tokens: cappedTokens,
           stream: true
         });
 
         let accumulated = '';
         let tokenCount = 0;
+        let lastUiFlushAt = 0;
+        const STREAM_UI_INTERVAL_MS = 90;
+
         for await (const chunk of chunks) {
           const delta = chunk.choices?.[0]?.delta?.content || '';
           if (delta) {
             accumulated += delta;
             tokenCount += 1;
-            onToken(accumulated, delta, tokenCount);
-            if (tokenCount % 12 === 0) {
-              this.emit({
-                status: 'generating',
-                generationProgress: `Generated ${tokenCount} chunks locally...`
-              });
+            const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            if (now - lastUiFlushAt >= STREAM_UI_INTERVAL_MS) {
+              lastUiFlushAt = now;
+              onToken(accumulated, delta, tokenCount);
             }
           }
         }
 
-        this.emit({
-          status: 'ready',
-          generationProgress: ''
-        });
+        if (accumulated) {
+          onToken(accumulated, '', tokenCount);
+        }
+        this.emit({ status: 'ready', generationProgress: '' });
         return accumulated;
       }
 
       const completion = await engine.chat.completions.create({
         messages: chatMessages,
         temperature,
-        max_tokens: maxTokens
+        max_tokens: cappedTokens
       });
 
       const content = completion.choices?.[0]?.message?.content || '';
-      this.emit({
-        status: 'ready',
-        generationProgress: ''
-      });
+      this.emit({ status: 'ready', generationProgress: '' });
       return content;
     } catch (err) {
       const msg = err?.message || 'Generation interrupted or failed.';
       this.emit({
-        status: 'ready',
+        status: this.engine ? 'ready' : 'idle',
         generationProgress: '',
         error: msg
       });
@@ -483,7 +499,12 @@ class WebLLMManager {
 
   interrupt() {
     try {
-      if (this.engine && typeof this.engine.interruptGenerate === 'function') {
+      if (this.loadedRuntime === 'transformers-wasm') {
+        transformersWasmRunner.unload();
+        this.engine = null;
+        this.loadedModelId = null;
+        this.loadedRuntime = null;
+      } else if (this.engine && typeof this.engine.interruptGenerate === 'function') {
         this.engine.interruptGenerate();
       }
     } finally {
@@ -496,7 +517,9 @@ class WebLLMManager {
 
   async unload() {
     try {
-      if (this.engine && typeof this.engine.unload === 'function') {
+      if (this.loadedRuntime === 'transformers-wasm') {
+        transformersWasmRunner.unload();
+      } else if (this.engine && typeof this.engine.unload === 'function') {
         await this.engine.unload();
       }
     } catch {
@@ -508,6 +531,7 @@ class WebLLMManager {
       this.worker = null;
       this.engine = null;
       this.loadedModelId = null;
+      this.loadedRuntime = null;
       const stillCached = await this.hasCachedModel(this.state.modelId);
       this.emit({
         status: 'idle',
@@ -515,7 +539,7 @@ class WebLLMManager {
         progress: 0,
         cached: stillCached,
         generationProgress: '',
-        progressText: 'Model unloaded from GPU memory'
+        progressText: 'Local AI unloaded from device memory'
       });
     }
   }
@@ -526,14 +550,18 @@ class WebLLMManager {
       await this.unload();
     }
 
-    const { deleteModelAllInfoInCache } = await getWebLLM();
-    const appConfig = await this.getAppConfig();
-    const idsToDelete = [meta.id, meta.f32FallbackId].filter(Boolean);
-    for (const id of idsToDelete) {
-      try {
-        await deleteModelAllInfoInCache(id, appConfig);
-      } catch {
-        // Ignore missing cache entries
+    if (meta.runtime === 'transformers-wasm') {
+      await clearTransformersCache();
+    } else {
+      const { deleteModelAllInfoInCache } = await getWebLLM();
+      const appConfig = await this.getAppConfig();
+      const idsToDelete = [meta.id, meta.f32FallbackId].filter(Boolean);
+      for (const id of idsToDelete) {
+        try {
+          await deleteModelAllInfoInCache(id, appConfig);
+        } catch {
+          // Ignore missing entries
+        }
       }
     }
 
@@ -548,23 +576,28 @@ class WebLLMManager {
   async clearAllCachedModels() {
     await this.unload();
 
-    const { deleteModelAllInfoInCache } = await getWebLLM();
-    const appConfig = await this.getAppConfig();
-    for (const m of AI_MODELS) {
-      for (const id of [m.id, m.f32FallbackId].filter(Boolean)) {
-        try {
-          await deleteModelAllInfoInCache(id, appConfig);
-        } catch {
-          // Ignore errors
+    try {
+      const { deleteModelAllInfoInCache } = await getWebLLM();
+      const appConfig = await this.getAppConfig();
+      for (const m of AI_MODELS) {
+        if (m.runtime !== 'webllm') continue;
+        for (const id of [m.id, m.f32FallbackId].filter(Boolean)) {
+          try {
+            await deleteModelAllInfoInCache(id, appConfig);
+          } catch {
+            // Ignore cleanup error
+          }
         }
       }
+    } catch {
+      // Ignore if webllm chunk wasn't needed
     }
 
     if (typeof caches !== 'undefined') {
       const keys = await caches.keys();
       await Promise.all(
         keys
-          .filter((k) => /webllm|mlc/i.test(k))
+          .filter((k) => /webllm|mlc|transformers|huggingface/i.test(k))
           .map((k) => caches.delete(k))
       );
     }
@@ -577,5 +610,5 @@ class WebLLMManager {
   }
 }
 
-export const webllmManager = new WebLLMManager();
+export const webllmManager = new LocalAIManager();
 export default webllmManager;

@@ -33,6 +33,7 @@ export function EmailProvider({ children }) {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [counts, setCounts] = useState(INITIAL_COUNTS);
   const [scheduledCount, setScheduledCount] = useState(0);
+  const [upcomingScheduled, setUpcomingScheduled] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [nextPageToken, setNextPageToken] = useState(null);
 
@@ -103,15 +104,22 @@ export function EmailProvider({ children }) {
   const refreshScheduledCount = useCallback(async () => {
     if (!isAuthenticated) {
       setScheduledCount(0);
+      setUpcomingScheduled([]);
       return;
     }
     try {
       const res = await schedulingService.listScheduledEmails('Scheduled');
+      const list = Array.isArray(res?.scheduledEmails) ? res.scheduledEmails : [];
       if (res?.summary?.Scheduled !== undefined) {
         setScheduledCount(res.summary.Scheduled);
-      } else if (Array.isArray(res?.scheduledEmails)) {
-        setScheduledCount(res.scheduledEmails.length);
+      } else {
+        setScheduledCount(list.length);
       }
+      const nextReminders = [...list]
+        .filter((item) => item.scheduledAt)
+        .sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt))
+        .slice(0, 3);
+      setUpcomingScheduled(nextReminders);
     } catch {
       // Non-blocking scheduled badge refresh
     }
@@ -620,6 +628,7 @@ export function EmailProvider({ children }) {
       loadMoreEmails,
       counts,
       scheduledCount,
+      upcomingScheduled,
       refreshScheduledCount,
       searchQuery,
       setSearchQuery,
@@ -657,6 +666,7 @@ export function EmailProvider({ children }) {
       loadMoreEmails,
       counts,
       scheduledCount,
+      upcomingScheduled,
       refreshScheduledCount,
       searchQuery,
       loadEmails,

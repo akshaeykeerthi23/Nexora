@@ -40,9 +40,21 @@ const userSettingsSchema = new mongoose.Schema(
       type: Boolean,
       default: true
     },
+    localAiEnabled: {
+      type: Boolean,
+      default: false
+    },
+    cloudAiEnabled: {
+      type: Boolean,
+      default: true
+    },
+    cloudAiConsent: {
+      type: Boolean,
+      default: false
+    },
     aiModelId: {
       type: String,
-      default: 'Llama-3.2-1B-Instruct-q4f16_1-MLC'
+      default: 'SmolLM2-360M-Instruct-q4f16_1-MLC'
     }
   },
   {

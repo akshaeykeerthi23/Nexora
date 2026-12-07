@@ -18,6 +18,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useAI } from '../../context/AIContext';
 import { useTheme } from '../../context/ThemeContext';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { formatScheduledDateTime } from '../../services/ai/nlDateParser';
 import { GlassNavbar, GlassSearchBar, GlassDropdown, glassCx } from '../glass';
 
 export default function TopNav({ onOpenMobileMenu }) {
@@ -29,9 +30,10 @@ export default function TopNav({ onOpenMobileMenu }) {
     loadingEmails,
     selectEmail,
     counts,
-    scheduledCount
+    scheduledCount,
+    upcomingScheduled
   } = useEmails();
-  const { user, loginWithGoogle, logout, disconnect } = useAuth();
+  const { user, settings, loginWithGoogle, logout, disconnect } = useAuth();
   const { isAISidebarOpen, toggleAISidebar } = useAI();
   const { isDark, toggleTheme } = useTheme();
 
@@ -186,6 +188,35 @@ export default function TopNav({ onOpenMobileMenu }) {
               </span>
               <span className="tabular-nums font-semibold text-nexora-violet">{scheduledCount}</span>
             </Link>
+
+            {Array.isArray(upcomingScheduled) && upcomingScheduled.length > 0 && (
+              <div className="pt-1 mt-1 border-t border-[var(--glass-border)] space-y-1">
+                <p className="px-3 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Upcoming Reminders
+                </p>
+                {upcomingScheduled.map((item) => {
+                  const fmt = formatScheduledDateTime(
+                    item.scheduledAt,
+                    item.timezone || settings?.timezone || 'UTC'
+                  );
+                  return (
+                    <Link
+                      key={item.id}
+                      to="/scheduled"
+                      onClick={() => setNotifOpen(false)}
+                      className="block px-3 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+                    >
+                      <p className="text-[11px] font-medium text-[var(--text-primary)] truncate">
+                        {item.subject || '(No Subject)'}
+                      </p>
+                      <p className="text-[10px] text-[var(--text-muted)] truncate">
+                        {fmt.dateLabel} • {fmt.timeLabel}
+                      </p>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </GlassDropdown>
 
